@@ -24,7 +24,6 @@ import dragthings.client.DragThingsConfig;
 import dragthings.client.ItemDragHandler;
 import dragthings.network.MobDragPayload;
 import dragthings.client.ItemTrailRenderer;
-import dragthings.client.ChainRenderer;
 import dragthings.client.particle.ParticleEngine;
 import java.util.Collections;
 import java.util.List;
@@ -36,9 +35,9 @@ import java.util.List;
  * resolver), and a shrink/grow scale tween whose progress the renderer
  * (MobDragScaleMixin) reads every frame.
  *
- * Also drives the same shared visual systems item-drag uses — ChainRenderer
- * and ItemTrailRenderer (both generalized to accept any Entity, not just
- * ItemEntity) — so a dragged mob gets the same rope/trail feedback, and
+ * Also drives the same shared visual system item-drag uses — ItemTrailRenderer
+ * (generalized to accept any Entity, not just ItemEntity) — so a dragged mob
+ * gets the same trail feedback, and
  * DragDistanceHudRenderer shows the same distance bar while scrolling to
  * adjust hold distance.
  *
@@ -160,14 +159,13 @@ public class MobDragHandler {
             ticksSinceLastSync = 0;
 
             ItemTrailRenderer.tickTrail(draggedMob, Collections.emptyList());
-            ChainRenderer.update(draggedMob, Collections.emptyList());
             DragArmRenderer.onLocalGrab(draggedMob);
 
             if (cfg.enableSound) {
                 client.level.playLocalSound(
                         draggedMob.getX(), draggedMob.getY(), draggedMob.getZ(),
                         resolveGrabSound(draggedMob),
-                        SoundSource.NEUTRAL, 1.0f, 1.1f, false
+                        SoundSource.NEUTRAL, DragThingsConfig.get().getSoundVolume(), 1.1f, false
                 );
             }
 
@@ -210,7 +208,6 @@ public class MobDragHandler {
                 draggedMob.fallDistance = 0;
 
                 ItemTrailRenderer.tickTrail(draggedMob, Collections.emptyList());
-                ChainRenderer.update(draggedMob, Collections.emptyList());
 
                 ticksSinceLastSync++;
                 if (ticksSinceLastSync >= 3) {
@@ -254,7 +251,7 @@ public class MobDragHandler {
                 client.level.playLocalSound(
                         draggedMob.getX(), draggedMob.getY(), draggedMob.getZ(),
                         resolveGrabSound(draggedMob),
-                        SoundSource.NEUTRAL, 1.0f, 0.85f, false
+                        SoundSource.NEUTRAL, DragThingsConfig.get().getSoundVolume(), 0.85f, false
                 );
             }
 
@@ -272,7 +269,6 @@ public class MobDragHandler {
         ticksSinceLastSync = 0;
         DragArmRenderer.onLocalRelease();
         ItemTrailRenderer.stopTrail();
-        ChainRenderer.stop();
     }
 
     /** Call on world change / disconnect. */
@@ -285,7 +281,6 @@ public class MobDragHandler {
         wasMousePressed = false;
 
         ItemTrailRenderer.clearAll();
-        ChainRenderer.clearAll();
     }
 
     /**
@@ -338,6 +333,7 @@ public class MobDragHandler {
 
     /** Category + allowlist/blacklist check — this is a client-side preference filter, not a security boundary. */
     private static boolean isAllowed(LivingEntity entity) {
+        if (entity.getType().is(dragthings.server.DragTags.UNDRAGGABLE_MOBS)) return false;
         String id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
 
         if (GameplayConfig.mobDrag().isBlacklisted(id)) return false;

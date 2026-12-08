@@ -45,6 +45,11 @@ public final class DragSessionRegistry {
         if (existing != null) {
             return existing.owner().equals(player.getUUID()) ? existing : null;
         }
+        // Dead players and spectators cannot drag, and nobody holds unlimited things.
+        if (player.isSpectator() || !player.isAlive()) return null;
+        Set<Integer> mine = BY_PLAYER.get(player.getUUID());
+        if (mine != null && mine.size() >= DragConstants.maxSessionsPerPlayer()) return null;
+
         DragSession session = new DragSession(player, entityId, kind, level, entity);
         BY_ENTITY.put(entityId, session);
         BY_PLAYER.computeIfAbsent(player.getUUID(), ignored -> new HashSet<>()).add(entityId);
@@ -80,6 +85,14 @@ public final class DragSessionRegistry {
         return released;
     }
 
+    /** Releases every session (server shutdown), so nothing is saved frozen. */
+    public static void releaseEverything(Consumer<DragSession> ritualCleanup) {
+        for (int id : new ArrayList<>(BY_ENTITY.keySet())) {
+            DragSession removed = release(id);
+            if (removed != null && ritualCleanup != null) ritualCleanup.accept(removed);
+        }
+    }
+
     /**
      * Drops sessions whose player left or whose entity disappeared, so a
      * missed release packet can never leave an item floating forever.
@@ -87,7 +100,11 @@ public final class DragSessionRegistry {
     public static List<DragSession> tick(Consumer<DragSession> ritualCleanup) {
         List<DragSession> stale = new ArrayList<>();
         for (DragSession session : new ArrayList<>(BY_ENTITY.values())) {
-            if (!session.player().isRemoved() && session.isAlive()) continue;
+            ServerPlayer owner = session.player();
+            // The player left, died, or moved to another dimension (the dragged
+            // thing stays behind in the old one), or the thing itself is gone.
+            boolean ownerGone = owner.isRemoved() || !owner.isAlive() || owner.level() != session.level();
+            if (!ownerGone && session.isAlive()) continue;
             int id = session.entityId();
             DragSession removed = release(id);
             if (removed == null) continue;

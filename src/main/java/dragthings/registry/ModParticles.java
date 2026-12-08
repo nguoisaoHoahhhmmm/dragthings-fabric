@@ -1,4 +1,4 @@
-package dragthings;
+package dragthings.registry;
 
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;

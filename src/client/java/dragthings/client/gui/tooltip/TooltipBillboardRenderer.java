@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -28,9 +29,6 @@ import java.util.List;
  */
 public final class TooltipBillboardRenderer {
 
-    private static final int LINE_RGB = 0xFFFFFF;
-    private static final int BACKDROP_ALPHA = 0x66;
-    private static final float END_FADE = 40f;
     private static final int MAX_BODY_HEIGHT = 170; // taller bodies become columns
 
     // Tiny z steps so layers do not fight: backdrop < lines < text.
@@ -40,6 +38,7 @@ public final class TooltipBillboardRenderer {
     private TooltipBillboardRenderer() {}
 
     public static void init() {
+        TooltipFrameColors.init();
         WorldRenderEvents.AFTER_ENTITIES.register(TooltipBillboardRenderer::render);
     }
 
@@ -53,6 +52,7 @@ public final class TooltipBillboardRenderer {
         if (textAlpha <= 0.01f && !anim.isVisible()) return;
 
         Minecraft mc = Minecraft.getInstance();
+        TooltipFrameColors.refresh(mc);
         Font font = mc.font;
         List<Component> body = ItemTooltipRenderer.currentBody();
         boolean frameVisible = anim.isVisible() && !body.isEmpty();
@@ -97,7 +97,7 @@ public final class TooltipBillboardRenderer {
         y += lineH;
 
         if (frameVisible) {
-            y = drawFrame(font, anim, layout, cx, y, m, mt, buffers) + 4;
+            y = drawFrame(font, anim, layout, cx, y, m, mt, buffers, parts.rarity()) + 4;
         } else if (parts.hint() != null) {
             drawText(font, parts.hint(), cx, y, textA, mt, buffers);
             y += lineH;
@@ -110,7 +110,7 @@ public final class TooltipBillboardRenderer {
 
     /** The animated frame; returns the y below its lower line. */
     private static float drawFrame(Font font, TooltipAnimator anim, TooltipLayout layout, float cx, float top,
-                                   Matrix4f m, Matrix4f mt, MultiBufferSource buffers) {
+                                   Matrix4f m, Matrix4f mt, MultiBufferSource buffers, Rarity rarity) {
         anim.setTargetSize(layout.width, layout.height);
         float w = anim.width();
         float h = anim.height();
@@ -120,39 +120,40 @@ public final class TooltipBillboardRenderer {
         float topY = top;
         float bottomY = top + openT * h;
         float halfW = w * lineT / 2f;
-        int lineAlpha = Math.round(255f * Math.min(1f, lineT * 1.5f));
+        int thickness = TooltipSettings.frameLineThickness();
 
         VertexConsumer vc = buffers.getBuffer(RenderType.gui());
-        if (bottomY - topY > 1f) {
-            TooltipFrameRenderer.fadeBar(vc, m, cx, halfW, topY + 1, bottomY, 0f, 0x000000,
-                    Math.round(BACKDROP_ALPHA * openT));
+        if (TooltipSettings.style() == TooltipStyle.VANILLA) {
+            if (bottomY - topY > 6f && halfW > 6f) {
+                vanillaBox(vc, m, cx - halfW, topY, cx + halfW, bottomY + 1, openT);
+            }
+        } else {
+            TooltipLineRenderer.draw(vc, m, cx, halfW, topY, bottomY,
+                    lineT, openT, Z_LINE, 0f, TooltipSettings.accentColor(rarity));
         }
-        TooltipFrameRenderer.fadeBar(vc, m, cx, halfW, topY, topY + 1, Z_LINE, LINE_RGB, lineAlpha);
-        if (bottomY > topY) {
-            TooltipFrameRenderer.fadeBar(vc, m, cx, halfW, bottomY, bottomY + 1, Z_LINE, LINE_RGB, lineAlpha);
-        }
-
         // No scissor in the world: a line of text shows once the gap has
         // opened far enough to hold it, fading in with the opening.
         int alpha = Math.round(255f * openT);
         if (alpha >= 8) {
-            int color = (alpha << 24) | 0xFFFFFF;
+            int color = (alpha << 24) | TooltipSettings.textColor();
+            boolean shadow = TooltipSettings.textShadow();
             float left = cx - layout.width / 2f;
+            boolean centered = TooltipSettings.alignment() == TooltipAlignment.CENTER;
             for (int c = 0; c < layout.columns.size(); c++) {
-                float ly = top + TooltipLayout.PADDING_Y;
+                float ly = top + layout.paddingY;
                 for (Component line : layout.columns.get(c)) {
                     if (ly + font.lineHeight <= bottomY) {
-                        float lx = layout.isSingleColumn()
-                                ? cx - font.width(line) / 2f
+                        float lx = centered
+                                ? left + layout.columnX[c] + (layout.columnWidth[c] - font.width(line)) / 2f
                                 : left + layout.columnX[c];
-                        font.drawInBatch(line, lx, ly, color, true, mt, buffers,
+                        font.drawInBatch(line, lx, ly, color, shadow, mt, buffers,
                                 Font.DisplayMode.NORMAL, 0, 0xF000F0);
                     }
                     ly += layout.lineHeight;
                 }
             }
         }
-        return bottomY + 1;
+        return bottomY + thickness;
     }
 
     private static void drawText(Font font, Component text, float cx, float y, int alpha,
@@ -160,5 +161,31 @@ public final class TooltipBillboardRenderer {
         if (alpha < 4) return; // the font treats very small alpha as opaque
         font.drawInBatch(text, cx - font.width(text) / 2f, y, (alpha << 24) | 0xFFFFFF, true, m, buffers,
                 Font.DisplayMode.NORMAL, 0, 0xF000F0);
+    }
+    /**
+     * The game's tooltip look: dark fill, 1 px gradient border, corners cut.
+     * The colors are sampled from the loaded tooltip textures, so a resource
+     * pack recolors this world-space box too.
+     */
+    private static void vanillaBox(VertexConsumer vc, Matrix4f m, float x1, float y1, float x2, float y2, float open) {
+        int bg   = TooltipFrameColors.fade(TooltipFrameColors.background(), open);
+        int top  = TooltipFrameColors.fade(TooltipFrameColors.top(), open);
+        int bot  = TooltipFrameColors.fade(TooltipFrameColors.bottom(), open);
+        rect(vc, m, x1 + 1, y1,     x2 - 1, y2,     0f, bg, bg);
+        rect(vc, m, x1,     y1 + 1, x1 + 1, y2 - 1, 0f, bg, bg);
+        rect(vc, m, x2 - 1, y1 + 1, x2,     y2 - 1, 0f, bg, bg);
+        rect(vc, m, x1 + 1, y1 + 1, x2 - 1, y1 + 2, Z_LINE, top, top);   // top edge
+        rect(vc, m, x1 + 1, y2 - 2, x2 - 1, y2 - 1, Z_LINE, bot, bot);   // bottom edge
+        rect(vc, m, x1 + 1, y1 + 2, x1 + 2, y2 - 2, Z_LINE, top, bot);   // left edge
+        rect(vc, m, x2 - 2, y1 + 2, x2 - 1, y2 - 2, Z_LINE, top, bot);   // right edge
+    }
+
+    /** A rectangle with a vertical colour gradient (top colour to bottom colour). */
+    private static void rect(VertexConsumer vc, Matrix4f m, float x1, float y1, float x2, float y2,
+                             float z, int colorTop, int colorBottom) {
+        vc.addVertex(m, x1, y1, z).setColor(colorTop);
+        vc.addVertex(m, x1, y2, z).setColor(colorBottom);
+        vc.addVertex(m, x2, y2, z).setColor(colorBottom);
+        vc.addVertex(m, x2, y1, z).setColor(colorTop);
     }
 }

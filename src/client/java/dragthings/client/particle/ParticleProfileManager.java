@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.Resource;
@@ -44,10 +45,16 @@ public class ParticleProfileManager implements SimpleSynchronousResourceReloadLi
     private static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath("dragthings", "particle_profile_manager");
     private static final String FOLDER = "particle_profiles";
+    private static final boolean DISABLED_BY_ITEM_PARTICLES =
+            FabricLoader.getInstance().isModLoaded("item_particles");
 
     private List<ParticleProfile> profiles = List.of();
 
     public static void init() {
+        if (DISABLED_BY_ITEM_PARTICLES) {
+            Dragthings.LOGGER.info("Item Particles detected; temporarily disabling dragthings particle profile system");
+            return;
+        }
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(INSTANCE);
     }
 

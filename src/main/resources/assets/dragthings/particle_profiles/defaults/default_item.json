@@ -1,5 +1,5 @@
 {
   "match": [ { "type": "item_default" } ],
-  "grab":    { "particles": [ { "type": "minecraft:enchanted_hit", "count": 3 } ] },
-  "release": { "particles": [ { "type": "minecraft:enchanted_hit", "count": 3 } ] }
+  "grab":    { "particles": [ { "type": "minecraft:cloud", "count": 3 } ] },
+  "release": { "particles": [ { "type": "minecraft:cloud", "count": 3 } ] }
 }

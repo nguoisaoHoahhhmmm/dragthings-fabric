@@ -46,7 +46,6 @@ public class ItemTooltipRenderer {
     private static final float FADE_OUT_SPEED = 0.20f;
 
     // Distance of the name line below the screen center.
-    private static final int TOP_OFFSET = 15;
 
     // Eat progress bar dimensions: sits just under the tooltip, same "solid
     // gray bar" look as the drag-distance HUD.
@@ -125,14 +124,12 @@ public class ItemTooltipRenderer {
 
         // Where the panel goes: centre X, top Y and the height it may use.
         float cx = screenW / 2f;
-        int y = screenH / 2 + TOP_OFFSET;
+        int y = screenH / 2 + DragThingsConfig.get().tooltip.centerOffsetY;
         int maxBody = Math.max(60, screenH - y - 50);
 
         TooltipMode mode = TooltipSettings.mode();
         if (mode == TooltipMode.BILLBOARD) {
-            // Drawn in the world by TooltipBillboardRenderer; only the eat bar stays here.
-            if (hoveredNow != null && EatDrinkHandler.isHolding()
-                    && EatDrinkHandler.getHoveredFood() == hoveredNow) {
+            if (holdingOn(hoveredNow)) {
                 renderEatProgressBar(graphics, mc, y);
             }
             return;
@@ -163,7 +160,8 @@ public class ItemTooltipRenderer {
 
         if (frameVisible) {
             // The text under the frame follows its lower line as it moves.
-            y = TooltipFrameRenderer.renderAt(graphics, mc, animator, frameBody, cx, y, maxBody) + 3;
+            y = TooltipFrameRenderer.renderAt(graphics, mc, animator, frameBody, cx, y, maxBody,
+                    shown.rarity()) + 3;
         } else if (shown.hint() != null) {
             drawCentered(graphics, mc, shown.hint(), cx, y);
             y += lineHeight;
@@ -174,8 +172,7 @@ public class ItemTooltipRenderer {
             y += lineHeight;
         }
 
-        if (hoveredNow != null && EatDrinkHandler.isHolding()
-                && EatDrinkHandler.getHoveredFood() == hoveredNow) {
+        if (holdingOn(hoveredNow)) {
             renderEatProgressBar(graphics, mc, y, cx);
         }
     }
@@ -221,14 +218,30 @@ public class ItemTooltipRenderer {
     }
 
     private static void renderEatProgressBar(GuiGraphics graphics, Minecraft mc, int topY, float cx) {
+        boolean equipping = dragthings.client.EquipArmorHandler.isHolding();
+        float progress = equipping ? dragthings.client.EquipArmorHandler.getProgress()
+                : EatDrinkHandler.getProgress();
+
         int x = Math.round(cx - EAT_BAR_WIDTH / 2f);
         int y = topY + 2;
 
         graphics.fill(x, y, x + EAT_BAR_WIDTH, y + EAT_BAR_HEIGHT, 0x80404040);
 
-        int filledWidth = (int) (EAT_BAR_WIDTH * EatDrinkHandler.getProgress());
+        int filledWidth = (int) (EAT_BAR_WIDTH * Math.min(1f, progress));
         if (filledWidth > 0) {
             graphics.fill(x, y, x + filledWidth, y + EAT_BAR_HEIGHT, 0xFFDCDCDC);
         }
+
+        // Two tall vertical caps, one at each end, sticking out above and below the bar.
+        int capExtra = 3;
+        graphics.fill(x - 2, y - capExtra, x - 1, y + EAT_BAR_HEIGHT + capExtra, 0xFFDCDCDC);
+        graphics.fill(x + EAT_BAR_WIDTH + 1, y - capExtra, x + EAT_BAR_WIDTH + 2,
+                y + EAT_BAR_HEIGHT + capExtra, 0xFFDCDCDC);
+    }
+    private static boolean holdingOn(ItemEntity hoveredNow) {
+        if (hoveredNow == null) return false;
+        return (EatDrinkHandler.isHolding() && EatDrinkHandler.getHoveredFood() == hoveredNow)
+                || (dragthings.client.EquipArmorHandler.isHolding()
+                && dragthings.client.EquipArmorHandler.getHovered() == hoveredNow);
     }
 }

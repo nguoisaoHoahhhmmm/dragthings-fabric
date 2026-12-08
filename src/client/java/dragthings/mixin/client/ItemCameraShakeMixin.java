@@ -8,16 +8,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Adds a small FOV "punch-in" when a dragged item collides with something,
- * driven by ItemCameraShakeHandler. Only touches the returned FOV value —
- * never camera rotation — so it can't affect aim.
- *
- * NOTE: GameRenderer.getFov() returns double (not float) — using
- * CallbackInfoReturnable<Float> here previously crashed with a
- * ClassCastException (Double cannot be cast to Float) the moment a
- * collision fired and the injected code actually ran.
- */
 @Mixin(GameRenderer.class)
 public class ItemCameraShakeMixin {
 

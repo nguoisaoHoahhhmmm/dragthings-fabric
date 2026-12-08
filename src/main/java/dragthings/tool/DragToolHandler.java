@@ -1,5 +1,7 @@
 package dragthings.tool;
 
+import dragthings.config.GameplayConfig;
+import dragthings.server.DragConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,9 +32,6 @@ public final class DragToolHandler {
     private static final List<ToolBehavior> BEHAVIORS = List.of(
             new PickaxeTool(), new AxeTool(), new ShovelTool(), new HoeTool());
 
-    /** The block must be this close to the player (squared), like the drag range. */
-    private static final double MAX_TARGET_DIST_SQ = 24.0 * 24.0;
-
     private DragToolHandler() {}
 
     /**
@@ -44,7 +43,7 @@ public final class DragToolHandler {
     public static void handle(ServerLevel sl, ServerPlayer player,
                               ItemEntity item, Vec3 newPos, Vec3 prevPos,
                               boolean isSneaking) {
-        if (prevPos == null) return;
+        if (prevPos == null || !GameplayConfig.physics().tools.enabled) return;
 
         ItemStack tool = item.getItem();
         if (!(tool.getItem() instanceof DiggerItem)) return;
@@ -66,7 +65,7 @@ public final class DragToolHandler {
         // Protected spawn, adventure mode, too far from the player
         if (!sl.mayInteract(player, bp)
                 || player.blockActionRestricted(sl, bp, player.gameMode.getGameModeForPlayer())
-                || player.distanceToSqr(Vec3.atCenterOf(bp)) > MAX_TARGET_DIST_SQ) return;
+                || player.distanceToSqr(Vec3.atCenterOf(bp)) > DragConstants.maxDragDistanceSq()) return;
 
         if (isSneaking) {
             for (ToolBehavior behavior : BEHAVIORS) {

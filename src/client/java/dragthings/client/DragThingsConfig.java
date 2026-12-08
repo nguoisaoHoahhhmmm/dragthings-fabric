@@ -1,7 +1,11 @@
 package dragthings.client;
 
 import dragthings.client.arm.DragArmRenderer.ArmMode;
+import dragthings.client.gui.hud.CrosshairStyle;
+import dragthings.client.gui.tooltip.TooltipAlignment;
+import dragthings.client.gui.tooltip.TooltipLineStyle;
 import dragthings.client.gui.tooltip.TooltipMode;
+import dragthings.client.gui.tooltip.TooltipStyle;
 import me.shedaniel.autoconfig.AutoConfig;
 import me.shedaniel.autoconfig.ConfigData;
 import me.shedaniel.autoconfig.annotation.Config;
@@ -63,6 +67,12 @@ public class DragThingsConfig implements ConfigData {
     @ConfigEntry.Gui.Tooltip
     public boolean enableSound = true;
 
+    /** Volume of all Drag Things sounds, in percent. */
+    @ConfigEntry.Category("sound")
+    @ConfigEntry.Gui.Tooltip
+    @ConfigEntry.BoundedDiscrete(min = 0, max = 200)
+    public int soundVolume = 100;
+
     // =========================================================================
     // TOOLTIP
     // =========================================================================
@@ -70,13 +80,123 @@ public class DragThingsConfig implements ConfigData {
     @ConfigEntry.Category("tooltip")
     @ConfigEntry.Gui.TransitiveObject
     public TooltipConfig tooltip = new TooltipConfig();
-
     public static class TooltipConfig {
+
+        /** Pixels between the crosshair and the CENTER panel (negative = above it). */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.BoundedDiscrete(min = -100, max = 200)
+        public int centerOffsetY = 15;
 
         /** CENTER under the crosshair, SIDE beside the item on screen, or BILLBOARD in the world. */
         @ConfigEntry.Gui.Tooltip
         @ConfigEntry.Gui.EnumHandler(option = ConfigEntry.Gui.EnumHandler.EnumDisplayOption.BUTTON)
         public TooltipMode mode = TooltipMode.SIDE;
+
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.Gui.EnumHandler(option = ConfigEntry.Gui.EnumHandler.EnumDisplayOption.BUTTON)
+        public TooltipStyle style = TooltipStyle.LINES;
+
+        /** LEFT: every line shares the left edge. CENTER: each line is centered. */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.Gui.EnumHandler(option = ConfigEntry.Gui.EnumHandler.EnumDisplayOption.BUTTON)
+        public TooltipAlignment alignment = TooltipAlignment.LEFT;
+
+        /**
+         * Tighter body: drops blank/spacer lines and shrinks the frame padding.
+         * Useful when another tooltip mod or a resource pack adds rows that it
+         * would normally draw itself.
+         */
+        @ConfigEntry.Gui.Tooltip
+        public boolean compact = false;
+
+        /** Body text and frame padding, folded away to keep the screen short. */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.Gui.CollapsibleObject(startExpanded = false)
+        public TextConfig text = new TextConfig();
+
+        public static class TextConfig {
+
+            /** Default colour for body lines that do not set their own. */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.ColorPicker
+            public int color = 0xFFFFFF;
+
+            /** Drop shadow behind the body text. */
+            @ConfigEntry.Gui.Tooltip
+            public boolean shadow = true;
+
+            /** Horizontal padding inside the frame, in pixels (MINIMAL stays compact). */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.BoundedDiscrete(min = 0, max = 40)
+            public int paddingX = 12;
+
+            /** Vertical padding inside the frame, in pixels (MINIMAL stays compact). */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.BoundedDiscrete(min = 0, max = 30)
+            public int paddingY = 6;
+        }
+
+        /** Line and backdrop tuning, folded away to keep the screen short. */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.Gui.CollapsibleObject(startExpanded = false)
+        public LineConfig lines = new LineConfig();
+
+        public static class LineConfig {
+
+            /** How the two frame lines are drawn (LINES and ACCENT). */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.Gui.EnumHandler(option = ConfigEntry.Gui.EnumHandler.EnumDisplayOption.BUTTON)
+            public TooltipLineStyle lineStyle = TooltipLineStyle.FADE;
+
+            /** Thickness of the frame lines, in pixels. */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.BoundedDiscrete(min = 1, max = 4)
+            public int lineThickness = 1;
+
+            /** Colour of the frame lines (ACCENT uses item rarity instead). */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.ColorPicker
+            public int lineColor = 0xFFFFFF;
+
+            /** Right/end colour used by the GRADIENT line style. */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.ColorPicker
+            public int lineColorEnd = 0x55FFFF;
+
+            /** Opacity of the frame lines, in percent. */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+            public int lineAlpha = 100;
+
+            /** How far the ends of a line fade out, in pixels (0 = hard ends). */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.BoundedDiscrete(min = 0, max = 80)
+            public int lineFade = 40;
+
+            /** Opacity of the dark backdrop between the lines, in percent. */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+            public int backdropAlpha = 40;
+
+            /** Colour of the backdrop between the lines. */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.ColorPicker
+            public int backdropColor = 0x000000;
+
+            /** ACCENT also tints the backdrop with the item's rarity colour. */
+            @ConfigEntry.Gui.Tooltip
+            public boolean accentBackdrop = false;
+
+            /** Length of each corner mark, in pixels (CORNERS). */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.BoundedDiscrete(min = 4, max = 32)
+            public int cornerLength = 14;
+
+            /** Backdrop opacity behind the corner marks, as a percent of Backdrop Opacity. */
+            @ConfigEntry.Gui.Tooltip
+            @ConfigEntry.BoundedDiscrete(min = 0, max = 100)
+            public int cornerBackdrop = 45;
+        }
 
         /** Gap in GUI pixels between the item and the panel (SIDE). */
         @ConfigEntry.Gui.Tooltip
@@ -108,14 +228,52 @@ public class DragThingsConfig implements ConfigData {
         @ConfigEntry.Gui.Tooltip
         @ConfigEntry.Gui.EnumHandler(option = ConfigEntry.Gui.EnumHandler.EnumDisplayOption.BUTTON)
         public ArmMode mode = ArmMode.BEZIER;
+
+        /** How far the hand holding nothing lifts while dragging, in percent (0 = stays down). */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.BoundedDiscrete(min = 0, max = 150)
+        public int raiseAmount = 100;
+    }
+
+    // =========================================================================
+    // CROSSHAIR
+    // =========================================================================
+
+    @ConfigEntry.Category("crosshair")
+    @ConfigEntry.Gui.TransitiveObject
+    public CrosshairConfig crosshair = new CrosshairConfig();
+
+    public static class CrosshairConfig {
+
+        /** Show the drag_hovering / drag_dragging crosshair sprites. */
+        @ConfigEntry.Gui.Tooltip
+        public boolean enabled = true;
+
+        /** Hide the vanilla crosshair while a Drag Things crosshair is shown. */
+        @ConfigEntry.Gui.Tooltip
+        public boolean hideVanilla = true;
+
+        /** DEFAULT, SMALL, or CUSTOM (sprites from a resource pack, folder name in customStyle). */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.Gui.EnumHandler(option = ConfigEntry.Gui.EnumHandler.EnumDisplayOption.BUTTON)
+        public CrosshairStyle style = CrosshairStyle.DEFAULT;
+
+        /** Folder under textures/gui/sprites/crosshair/ used when style is CUSTOM. */
+        @ConfigEntry.Gui.Tooltip
+        public String customStyle = "custom";
+
+        /** Size multiplier in percent, on top of the sprite's own pixel size. */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.BoundedDiscrete(min = 50, max = 300)
+        public int scale = 100;
     }
 
     // =========================================================================
     // CONTAINER PREVIEW
     // =========================================================================
 
-    @ConfigEntry.Category("containerPreview")
-    @ConfigEntry.Gui.TransitiveObject
+    @ConfigEntry.Category("preview")
+    @ConfigEntry.Gui.CollapsibleObject(startExpanded = true)
     public ContainerPreviewConfig containerPreview = new ContainerPreviewConfig();
 
     public static class ContainerPreviewConfig {
@@ -131,14 +289,69 @@ public class DragThingsConfig implements ConfigData {
         /** Only while Shift is held. */
         @ConfigEntry.Gui.Tooltip
         public boolean requireShift = true;
+
+        /** Size of the world panel, in percent. */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.BoundedDiscrete(min = 50, max = 200)
+        public int scale = 100;
+
+        /** Height of the panel above the item, in hundredths of a block. */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.BoundedDiscrete(min = -50, max = 150)
+        public int heightAbove = 50;
+    }
+
+    // =========================================================================
+    // OTHER PREVIEWS (map, painting, book) - same "preview" tab as the container preview
+    // =========================================================================
+
+    @ConfigEntry.Category("preview")
+    @ConfigEntry.Gui.CollapsibleObject(startExpanded = true)
+    public PreviewConfig preview = new PreviewConfig();
+
+    public static class PreviewConfig {
+
+        /** Show the picture of a filled map or a painting above it. */
+        @ConfigEntry.Gui.Tooltip
+        public boolean enabled = true;
+
+        /** Preview filled maps. */
+        @ConfigEntry.Gui.Tooltip
+        public boolean maps = true;
+
+        /** Preview paintings. */
+        @ConfigEntry.Gui.Tooltip
+        public boolean paintings = true;
+
+        /** Preview written books and books and quills (the pages turn by themselves). */
+        @ConfigEntry.Gui.Tooltip
+        public boolean books = true;
+
+        /** Also show it when you only look at the item, not just when dragging it. */
+        @ConfigEntry.Gui.Tooltip
+        public boolean showOnHover = true;
+
+        /** Only while Shift is held. */
+        @ConfigEntry.Gui.Tooltip
+        public boolean requireShift = true;
+
+        /** Size of the world panel, in percent. */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.BoundedDiscrete(min = 50, max = 200)
+        public int scale = 100;
+
+        /** Height of the panel above the item, in hundredths of a block. */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.BoundedDiscrete(min = -50, max = 150)
+        public int heightAbove = 50;
     }
 
     // =========================================================================
     // FEEL  (visual part only; the movement feel is in physics.json)
     // =========================================================================
 
-    @ConfigEntry.Category("feel")
-    @ConfigEntry.Gui.TransitiveObject
+    @ConfigEntry.Category("visual")
+    @ConfigEntry.Gui.CollapsibleObject(startExpanded = false)
     public FeelConfig feel = new FeelConfig();
 
     public static class FeelConfig {
@@ -159,6 +372,19 @@ public class DragThingsConfig implements ConfigData {
         @ConfigEntry.Gui.Tooltip
         @ConfigEntry.BoundedDiscrete(min = 0, max = 200)
         public int squashStretchIntensity = 100;
+
+        /** A held item keeps facing you instead of spinning on its own. */
+        @ConfigEntry.Gui.Tooltip
+        public boolean holdOrientation = true;
+
+        /** How quickly a held item turns to follow your view (higher = snappier, lower = more lag). */
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.BoundedDiscrete(min = 1, max = 30)
+        public int orientationFollow = 14;
+
+        /** A held item stays at one height instead of bobbing up and down. */
+        @ConfigEntry.Gui.Tooltip
+        public boolean holdSteady = true;
 
         /** A small FOV punch-in when a dragged item slams into something. Never affects aim. */
         @ConfigEntry.Gui.Tooltip
@@ -204,57 +430,8 @@ public class DragThingsConfig implements ConfigData {
         public float getGrowSeconds()   { return growDurationMs / 1000f; }
         public float getMinScale()      { return minScalePercent / 100f; }
     }
-
-    // =========================================================================
-    // CHAIN
-    // =========================================================================
-
-    @ConfigEntry.Category("chain")
-    @ConfigEntry.Gui.TransitiveObject
-    public ChainConfig chain = new ChainConfig();
-
-    public static class ChainConfig {
-
-        @ConfigEntry.Gui.Tooltip
-        public boolean enableChain = true;
-
-        /** Width of the chain ribbon (world units x 100). */
-        @ConfigEntry.Gui.Tooltip
-        @ConfigEntry.BoundedDiscrete(min = 3, max = 20)
-        public int chainWidth = 6;
-
-        @ConfigEntry.Gui.Tooltip
-        @ConfigEntry.BoundedDiscrete(min = 10, max = 100)
-        public int chainAlpha = 70;
-
-        @ConfigEntry.Gui.Tooltip
-        @ConfigEntry.ColorPicker
-        public int chainColor = 0xC8AA6E;
-
-        /** Droop: 0 = straight line, higher = more rope-like. */
-        @ConfigEntry.Gui.Tooltip
-        @ConfigEntry.BoundedDiscrete(min = 0, max = 40)
-        public int chainSag = 12;
-
-        @ConfigEntry.Gui.Tooltip
-        @ConfigEntry.BoundedDiscrete(min = 1, max = 30)
-        public int chainFadeSpeed = 20;
-
-        public float getHalfWidth()  { return chainWidth / 200f; }
-        public float getAlpha()      { return chainAlpha / 100f; }
-        public float getSag()        { return chainSag / 100f; }
-        public float getFadeSpeed()  { return chainFadeSpeed / 100f; }
-        public float getColorR() { return ((chainColor >> 16) & 0xFF) / 255f; }
-        public float getColorG() { return ((chainColor >>  8) & 0xFF) / 255f; }
-        public float getColorB() { return ( chainColor        & 0xFF) / 255f; }
-    }
-
-    // =========================================================================
-    // TRAIL
-    // =========================================================================
-
-    @ConfigEntry.Category("trail")
-    @ConfigEntry.Gui.TransitiveObject
+    @ConfigEntry.Category("visual")
+    @ConfigEntry.Gui.CollapsibleObject(startExpanded = false)
     public TrailConfig trail = new TrailConfig();
 
     public static class TrailConfig {
@@ -273,7 +450,7 @@ public class DragThingsConfig implements ConfigData {
 
         @ConfigEntry.Gui.Tooltip
         @ConfigEntry.ColorPicker
-        public int trailColor = 0x8ADCFF;
+        public int trailColor = 0xFFFFFF;
 
         @ConfigEntry.Gui.Tooltip
         @ConfigEntry.BoundedDiscrete(min = 1, max = 30)
@@ -291,13 +468,13 @@ public class DragThingsConfig implements ConfigData {
         public float getColorG() { return ((trailColor >>  8) & 0xFF) / 255f; }
         public float getColorB() { return ( trailColor        & 0xFF) / 255f; }
     }
-
     // =========================================================================
     // GETTERS + REGISTRATION
     // =========================================================================
 
     public float getBobbingAmount() { return bobbingAmount / 100f; }
     public float getItemScale()     { return itemScale / 100f; }
+    public float getSoundVolume()   { return soundVolume / 100f; }
 
     public static DragThingsConfig get() {
         return AutoConfig.getConfigHolder(DragThingsConfig.class).getConfig();

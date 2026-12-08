@@ -57,7 +57,7 @@ public final class DragArmRenderer {
     private DragArmRenderer() {}
 
     // ── Style selection ───────────────────────────────────────────────────
-    public enum ArmMode { RIGID, BEZIER }
+    public enum ArmMode { RIGID, BEZIER, NONE }
 
     // TODO: drive this from the client config file once that exists.
     public static ArmMode getMode() {
@@ -110,11 +110,11 @@ public final class DragArmRenderer {
     // First-person shoulder offset from the camera (blocks).
     private static final float FP_FORWARD = 0.35f;
     private static final float FP_SIDE = 0.30f;
-    private static final float FP_DOWN = 0.45f;
+    private static final float FP_DOWN = 0.5f;
 
     // Third-person / other players: shoulder relative to the feet.
-    private static final double SHOULDER_HEIGHT = 1.376;
-    private static final double SHOULDER_HEIGHT_SNEAK = 1.15;
+    private static final double SHOULDER_HEIGHT = 1.3;
+    private static final double SHOULDER_HEIGHT_SNEAK = 1;
     private static final double SHOULDER_SIDE = 0.31;
 
     // ── State ─────────────────────────────────────────────────────────────
@@ -203,12 +203,14 @@ public final class DragArmRenderer {
     // ── Queries used by the mixins ────────────────────────────────────────
     /** True while this player's vanilla RIGHT arm should be hidden. */
     public static boolean shouldReplaceArm(AbstractClientPlayer player) {
+        if (getMode() == ArmMode.NONE) return false;
         Anim a = ANIMS.get(player.getId());
         return a != null && a.extend > 0.02f && poseAllowsArm(player);
     }
 
     /** True while this player's vanilla LEFT arm should be hidden. */
     public static boolean shouldReplaceLeftArm(AbstractClientPlayer player) {
+        if (getMode() == ArmMode.NONE) return false;
         Anim a = ANIMS.get(player.getId());
         return a != null && a.twoHanded && a.extend > 0.02f && poseAllowsArm(player);
     }
@@ -345,6 +347,8 @@ public final class DragArmRenderer {
                                        Minecraft mc, ClientLevel level, AbstractClientPlayer player,
                                        Camera camera, Vec3 camPos, Frustum frustum, float pt, float dt,
                                        boolean firstPerson, Anim a) {
+        if (getMode() == ArmMode.NONE) return; // vanilla arms stay visible
+
         float bodyYaw = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot) * Mth.DEG_TO_RAD;
         Vec3 bodyForward = new Vec3(-Math.sin(bodyYaw), 0, Math.cos(bodyYaw));
         Vec3 bodyLeft = new Vec3(Math.cos(bodyYaw), 0, Math.sin(bodyYaw));

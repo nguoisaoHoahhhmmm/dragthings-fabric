@@ -17,6 +17,9 @@ public final class RitualConfig {
     public ChestLoot chestLoot = new ChestLoot();
     public EnderChest enderChest = new EnderChest();
     public Bundle bundle = new Bundle();
+    public FluidFill fluidFill = new FluidFill();
+    public VillagerTrade villagerTrade = new VillagerTrade();
+    public DyeBlock dyeBlock = new DyeBlock();
 
     /** Enchanting table: pays the player's XP LEVELS, 1 lapis, enchants an unenchanted item. */
     public static final class Enchant {
@@ -82,7 +85,31 @@ public final class RitualConfig {
         public double radius = 1.0;
         public int cooldownTicks = 4;    // 1-40
     }
-
+    /** Drag a bucket, glass bottle or cauldron through water, lava or powder snow to fill it. */
+    public static final class FluidFill {
+        public boolean enabled = true;
+        public int cooldownTicks = 10;   // 2-100
+        public boolean bucket = true;
+        public boolean bottle = true;
+        public boolean cauldron = true;
+        /** true: filling a bucket from water leaves the source block (infinite water). */
+        public boolean infiniteWater = false;
+    }
+    public static final class DyeBlock {
+        public boolean enabled = true;
+        public int cooldownTicks = 8;        // 2-100
+        /** How far (blocks) the dye may be from a block and still touch it. */
+        public double touchDistance = 0.15;  // 0-1
+    }
+    /** Pick a trade in the trade screen, then drag the cost items next to the villager. */
+    public static final class VillagerTrade {
+        public boolean enabled = true;
+        public double radius = 1.5;        // 0.5-5
+        public int memoryTicks = 2400;     // 200-24000
+        /** "paper", "result" (the item it sells) or "none". */
+        public String heldItem = "paper";
+        public boolean keepAfterTrade = true;
+    }
     void sanitize() {
         if (enchant == null) enchant = new Enchant();
         if (smithing == null) smithing = new Smithing();
@@ -93,6 +120,10 @@ public final class RitualConfig {
         if (chestLoot == null) chestLoot = new ChestLoot();
         if (enderChest == null) enderChest = new EnderChest();
         if (bundle == null) bundle = new Bundle();
+        if (fluidFill == null) fluidFill = new FluidFill();
+        if (villagerTrade == null) villagerTrade = new VillagerTrade();
+        if (dyeBlock == null) dyeBlock = new DyeBlock();
+
 
         enchant.radius = ConfigFiles.clamp(enchant.radius, 0.5, 5);
         enchant.levelCost = ConfigFiles.clamp(enchant.levelCost, 0, 30);
@@ -118,5 +149,16 @@ public final class RitualConfig {
         enderChest.cooldownTicks = ConfigFiles.clamp(enderChest.cooldownTicks, 1, 40);
         bundle.radius = ConfigFiles.clamp(bundle.radius, 0.5, 5);
         bundle.cooldownTicks = ConfigFiles.clamp(bundle.cooldownTicks, 1, 40);
+        fluidFill.cooldownTicks = ConfigFiles.clamp(fluidFill.cooldownTicks, 2, 100);
+        dyeBlock.cooldownTicks = ConfigFiles.clamp(dyeBlock.cooldownTicks, 2, 100);
+        dyeBlock.touchDistance = ConfigFiles.clamp(dyeBlock.touchDistance, 0, 1);
+        villagerTrade.radius = ConfigFiles.clamp(villagerTrade.radius, 0.5, 5);
+        villagerTrade.memoryTicks = ConfigFiles.clamp(villagerTrade.memoryTicks, 200, 24000);
+        if (villagerTrade.heldItem == null) villagerTrade.heldItem = "paper";
+        villagerTrade.heldItem = villagerTrade.heldItem.toLowerCase(java.util.Locale.ROOT);
+        if (!villagerTrade.heldItem.equals("paper") && !villagerTrade.heldItem.equals("result")
+                && !villagerTrade.heldItem.equals("none")) {
+            villagerTrade.heldItem = "paper";
+        }
     }
 }

@@ -1,6 +1,8 @@
 package dragthings.server;
 
 import dragthings.Dragthings;
+import dragthings.config.PhysicsConfig;
+import dragthings.config.GameplayConfig;
 import dragthings.network.DragItemPayload;
 import dragthings.tool.DragToolHandler;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -33,11 +35,7 @@ public final class DragItemHandler {
 
     private static final Map<Integer, Integer> hitCooldown = new ConcurrentHashMap<>();
 
-    private static final double MIN_SWING_DISTANCE   = 0.5;
-    private static final double SWING_HIT_RADIUS     = 1.0;
-    private static final float  BASE_SWING_DAMAGE    = 3.0f;
-    private static final float  MAX_SWING_MULTIPLIER = 3.0f;
-    private static final int    HIT_COOLDOWN_TICKS   = 10;
+    private static PhysicsConfig.Combat combat() { return GameplayConfig.physics().combat; }
 
     private static boolean isWeapon(ItemStack s) {
         return s.getItem() instanceof SwordItem
@@ -81,11 +79,14 @@ public final class DragItemHandler {
             if (DragSessionRegistry.get(id) != null) return;
 
             double itemDistSq = player.distanceToSqr(item.position());
-            if (itemDistSq > DragConstants.MAX_DRAG_DISTANCE_SQ) {
+            if (itemDistSq > DragConstants.maxDragDistanceSq()) {
                 Dragthings.LOGGER.warn("Player {} tried to drag item too far ({} blocks²)",
                         player.getName().getString(), (int) itemDistSq);
                 return;
             }
+
+            // Datapack / server tag: this item cannot be grabbed at all.
+            if (item.getItem().is(DragTags.UNDRAGGABLE_ITEMS)) return;
 
             session = DragSessionRegistry.start(player, id, DragSession.Kind.ITEM, level, item);
             if (session == null) return;
@@ -113,7 +114,7 @@ public final class DragItemHandler {
         // Weapon swing damage
         Vec3 newPos = item.position();
         Vec3 prevPos = session.takeSwingPos(newPos);
-        if (prevPos != null && isWeapon(item.getItem())) {
+        if (prevPos != null && combat().enabled && isWeapon(item.getItem())) {
             swingDamage(level, player, newPos, prevPos);
         }
 
@@ -123,19 +124,23 @@ public final class DragItemHandler {
 
     private static void swingDamage(ServerLevel sl, ServerPlayer player, Vec3 newPos, Vec3 prevPos) {
         double moved = newPos.distanceTo(prevPos);
-        if (moved < MIN_SWING_DISTANCE) return;
+        if (moved < combat().minSwingDistance) return;
 
         Vec3 dir = newPos.subtract(prevPos).normalize();
         for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class,
-                new AABB(newPos, newPos).inflate(SWING_HIT_RADIUS))) {
+                new AABB(newPos, newPos).inflate(combat().hitRadius))) {
             // A dragged weapon can hit mobs AND other players. Only the owner
             // is exempt, so you cannot damage yourself with your own swing.
             if (target == player || hitCooldown.containsKey(target.getId())) continue;
+            // Claim mods protect pets and villagers through this event.
+            if (net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.invoker().interact(
+                    player, sl, net.minecraft.world.InteractionHand.MAIN_HAND, target, null)
+                    != net.minecraft.world.InteractionResult.PASS) continue;
 
-            float dmg = BASE_SWING_DAMAGE * (float) Math.min(MAX_SWING_MULTIPLIER, moved / MIN_SWING_DISTANCE);
+            float dmg = combat().baseDamage * (float) Math.min(combat().maxMultiplier, moved / combat().minSwingDistance);
             target.hurt(player.damageSources().playerAttack(player), dmg);
             target.knockback(0.4, -dir.x, -dir.z);
-            hitCooldown.put(target.getId(), HIT_COOLDOWN_TICKS);
+            hitCooldown.put(target.getId(), combat().hitCooldownTicks);
             sl.sendParticles(ParticleTypes.CRIT, target.getX(),
                     target.getY() + target.getBbHeight() * 0.5, target.getZ(),
                     8, 0.2, 0.2, 0.2, 0.05);
@@ -149,13 +154,17 @@ public final class DragItemHandler {
         DragSession session = DragSessionRegistry.getOwned(id, player);
         if (session == null) return;
 
-        DragRitualSupport.release(session);
-        // Restores noGravity/noPhysics and the item's original lifetime.
-        DragSessionRegistry.release(id);
-
-        item.setDeltaMovement(DragValidation.clampThrow(
-                new Vec3(payload.vx(), payload.vy(), payload.vz())));
-        item.setPickUpDelay(10);
+        try {
+            DragRitualSupport.release(session);
+            // Restores noGravity/noPhysics and the item's original lifetime.
+            DragSessionRegistry.release(id);
+        } finally {
+            // Even if a cleanup step fails, the throw itself must still happen.
+            item.setDeltaMovement(DragValidation.clampThrow(
+                    new Vec3(payload.vx(), payload.vy(), payload.vz())));
+            item.hurtMarked = true;
+            item.setPickUpDelay(10);
+        }
     }
 
     /** Used by placement/eating when the item disappears without a release packet. */

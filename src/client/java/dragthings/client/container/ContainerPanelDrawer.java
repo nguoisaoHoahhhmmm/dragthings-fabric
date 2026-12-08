@@ -1,18 +1,23 @@
 package dragthings.client.container;
 
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import dragthings.client.gui.tooltip.TooltipFrameRenderer;
+import dragthings.client.gui.tooltip.TooltipPanelFrame;
+import dragthings.client.gui.tooltip.TooltipSettings;
+import dragthings.client.gui.tooltip.TooltipStyle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import org.joml.Matrix4f;
 
 import java.util.List;
@@ -56,6 +61,7 @@ final class ContainerPanelDrawer {
 
     // Layers (in pixels toward the camera). Items are flattened, so these stay tiny
     // and the icons cannot slide against the slots when seen at an angle.
+    private static final float Z_FRAME = -1f;          // tooltip frame, below the texture
     private static final float Z_PANEL = 0f;
     private static final float Z_LINE = 0.2f;
     private static final float Z_FLASH = 1.0f;
@@ -73,7 +79,7 @@ final class ContainerPanelDrawer {
      * @param flashAt    time (ms) each slot last changed, 0 = never
      */
     static void draw(Minecraft mc, PoseStack ps, MultiBufferSource buffers, List<ItemStack> slots,
-                     long[] flashAt, long nowMs, float appear, Component title,
+                     long[] flashAt, long nowMs, float appear, Component title, Rarity rarity,
                      ResourceLocation texture, int texHeight) {
         Font font = mc.font;
         Matrix4f m = ps.last().pose();
@@ -82,22 +88,37 @@ final class ContainerPanelDrawer {
         float openT = Mth.clamp((appear - 0.4f) / 0.6f, 0f, 1f);
         openT = openT * openT * (3f - 2f * openT);
         int a = Math.round(255f * openT);
-        int lineAlpha = Math.round(255f * Math.min(1f, lineT * 1.5f));
 
         float left = -PANEL_W / 2f;
         float top = -PANEL_H;
+        boolean vanillaPanel = TooltipSettings.style() == TooltipStyle.VANILLA;
 
         // NEVER keep a VertexConsumer across a call that asks the buffer source for a
         // different RenderType (text, items): that ends the open builder and the old
         // consumer then throws "Not building!". Ask for a fresh one every time.
 
-        // The two dividers, outside the panel
+        // The two dividers, outside the panel. They follow the tooltip's own
+        // line settings, so the long bar is the thing the tooltip style configures.
         float halfW = (PANEL_W / 2f + DIVIDER_EXTRA_W) * lineT;
-        TooltipFrameRenderer.fadeBar(buffers.getBuffer(RenderType.gui()), m, 0f, halfW,
-                top - DIVIDER_GAP - 1, top - DIVIDER_GAP, Z_LINE, 0xFFFFFF, lineAlpha);
-        TooltipFrameRenderer.fadeBar(buffers.getBuffer(RenderType.gui()), m, 0f, halfW,
-                DIVIDER_GAP, DIVIDER_GAP + 1, Z_LINE, 0xFFFFFF, lineAlpha);
+        TooltipPanelFrame.divider(mc, buffers.getBuffer(RenderType.gui()), m, 0f, halfW,
+                top - DIVIDER_GAP - TooltipSettings.lineThickness(), Z_LINE, lineT, rarity);
+        TooltipPanelFrame.divider(mc, buffers.getBuffer(RenderType.gui()), m, 0f, halfW,
+                DIVIDER_GAP, Z_LINE, lineT, rarity);
         if (a < 8) return;
+
+        if (vanillaPanel) {
+            // The VANILLA tooltip is only the backdrop here; the inventory
+            // texture below stays exactly the same as in every other style.
+            // It spans exactly from bar to bar (same length as the dividers,
+            // same height as the space between them) and sits underneath the
+            // texture so the two cannot z-fight.
+            float frameHalfW = PANEL_W / 2f + DIVIDER_EXTRA_W;
+            float frameTop = top - DIVIDER_GAP;
+            float frameBottom = DIVIDER_GAP;
+            TooltipPanelFrame.draw(mc, buffers.getBuffer(RenderType.gui()), m,
+                    -frameHalfW, frameTop, frameHalfW, frameBottom,
+                    openT, rarity, Z_FRAME);
+        }
 
         // Panel: the top part of the texture, then the closing strip
         blit(buffers, m, texture, left, top, PANEL_W, TOP_H, 0, 0, a);
@@ -127,8 +148,7 @@ final class ContainerPanelDrawer {
             ps.translate(x + 8f, y + 8f, Z_ITEM);
             // 16 px icon, y flipped (models are y up), squashed flat so it cannot shift against the slot
             ps.scale(16f * itemScale, -16f * itemScale, 0.05f * itemScale);
-            mc.getItemRenderer().renderStatic(stack, ItemDisplayContext.GUI, 0xF000F0,
-                    OverlayTexture.NO_OVERLAY, ps, buffers, mc.level, i);
+            renderItemLit(mc, ps, buffers, stack, i);
             ps.popPose();
 
             if (stack.getCount() > 1 && a >= 120) {
@@ -138,6 +158,42 @@ final class ContainerPanelDrawer {
                         new Matrix4f(m).translate(0f, 0f, Z_TEXT), buffers, Font.DisplayMode.NORMAL, 0, 0xF000F0);
             }
         }
+    }
+
+
+    /**
+     * Draws an item with the same lighting the inventory screen uses.
+     *
+     * In the world, items are shaded by the WORLD's sun-and-moon lights, so a panel that
+     * faces the camera looks dark and changes with where you look (the shading depends on
+     * the camera angle and the time of day). The inventory instead uses lights fixed in
+     * view space, which is exactly what a camera-facing panel needs. The lights are only
+     * read when the batch is drawn, so the batch is flushed right here, while they are set.
+     */
+    static void renderItemLit(Minecraft mc, PoseStack ps, MultiBufferSource buffers, ItemStack stack, int seed) {
+        BakedModel model = mc.getItemRenderer().getModel(stack, mc.level, mc.player, seed);
+        if (model.usesBlockLight()) Lighting.setupFor3DItems(); else Lighting.setupForFlatItems();
+        // Every vertex is forced to full-bright, whatever light the renderer (or another mod) passes in.
+        mc.getItemRenderer().renderStatic(stack, ItemDisplayContext.GUI, 0xF000F0,
+                OverlayTexture.NO_OVERLAY, ps, new FullBrightBuffers(buffers), mc.level, seed);
+        if (buffers instanceof MultiBufferSource.BufferSource bs) bs.endBatch();
+    }
+
+    /** Wraps a buffer source so that every vertex written through it gets light (15, 15). */
+    private record FullBrightBuffers(MultiBufferSource inner) implements MultiBufferSource {
+        @Override
+        public VertexConsumer getBuffer(RenderType type) {
+            return new FullBright(inner.getBuffer(type));
+        }
+    }
+
+    private record FullBright(VertexConsumer d) implements VertexConsumer {
+        @Override public VertexConsumer addVertex(float x, float y, float z) { d.addVertex(x, y, z); return this; }
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { d.setColor(r, g, b, a); return this; }
+        @Override public VertexConsumer setUv(float u, float v) { d.setUv(u, v); return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { d.setUv1(u, v); return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { d.setUv2(240, 240); return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { d.setNormal(x, y, z); return this; }
     }
 
     /** One textured rectangle cut from the GUI texture; (u, v) is its top-left in the file. */

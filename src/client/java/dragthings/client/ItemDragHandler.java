@@ -6,7 +6,9 @@ import dragthings.client.arm.DragArmRenderer;
 import dragthings.client.particle.ParticleEngine;
 import dragthings.config.GameplayConfig;
 import dragthings.network.DragItemPayload;
+import dragthings.network.FrameItemPayload;
 import dragthings.network.PlaceBlockPayload;
+import dragthings.network.PlaceHangingPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -19,8 +21,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.HangingEntityItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.ClipContext;
@@ -28,6 +33,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -38,32 +44,9 @@ import java.util.List;
 
 public class ItemDragHandler {
 
-    private static ItemEntity draggedItem = null;
-    private static ItemEntity hoveredItem = null;
-    public static ItemEntity getHoveredItem() { return hoveredItem; }
-    private static boolean wasMousePressed = false;
-
-    private static KeyMapping addToDragKey;
-    private static KeyMapping setCraftingTargetKey;
-
-    private static Vec3 currentVelocity = Vec3.ZERO;
-    private static Vec3 smoothPosition  = Vec3.ZERO;
-    private static Vec3 prevPosition    = Vec3.ZERO;
-    private static Vec3 lastFinalPos    = Vec3.ZERO;
-    private static float dragTime = 0f;
-    private static int ticksSinceLastSync = 0;
-
-    // dynamicDragDistance is the TARGET distance (set instantly by scroll input).
-    // displayedDragDistance is what's actually used for positioning — it eases
-    // toward the target each tick so scrolling feels like a smooth zoom rather
-    // than an instant snap.
-    private static double dynamicDragDistance  = -1;
-    private static double displayedDragDistance = -1;
-
-    private static final double SCROLL_STEP    = 0.5;
-    private static final double MIN_DRAG_DIST  = 1.0;
-    private static final double MAX_DRAG_DIST  = 12.0;
-
+    private static final double SCROLL_STEP = 0.5;
+    private static final double MIN_DRAG_DIST = 1.0;
+    private static final double MAX_DRAG_DIST = 12.0;
     // If the item's ACTUAL distance from the player's eyes ever exceeds
     // MAX_DRAG_DIST by more than this much (e.g. player sprints away faster
     // than the spring can keep up, or a collision holds the item back), the
@@ -71,46 +54,61 @@ public class ItemDragHandler {
     // small buffer just avoids releasing from ordinary spring settle jitter
     // right at the max scroll distance.
     private static final double DRAG_RELEASE_DISTANCE = MAX_DRAG_DIST + 2.0;
-
     private static final Vec3[] velocityHistory = new Vec3[6];
-    private static int velocityHistoryIndex = 0;
-
-    private static ItemEntity pendingReleaseItem     = null;
-    private static Vec3       pendingReleaseVelocity = Vec3.ZERO;
-
-    private static final List<ItemEntity> followers       = new ArrayList<>();
-    private static final List<Vec3>       followerPos     = new ArrayList<>();
-    private static final List<Vec3>       followerVel     = new ArrayList<>();
-    private static final List<Integer>    followerStuck   = new ArrayList<>();
-    private static final List<Integer>    followerCatchupTicks = new ArrayList<>();
+    private static final List<ItemEntity> followers = new ArrayList<>();
+    private static final List<Vec3> followerPos = new ArrayList<>();
+    private static final List<Vec3> followerVel = new ArrayList<>();
+    private static final List<Integer> followerStuck = new ArrayList<>();
+    private static final List<Integer> followerCatchupTicks = new ArrayList<>();
     private static final double CHAIN_SPACING = 0.45;
-
-    private static final int    STUCK_TICKS_THRESHOLD = 30;
-    private static final double STUCK_TARGET_DIST     = 0.6;
-    private static final double STUCK_MOVE_EPS        = 0.01;
-
+    private static final int STUCK_TICKS_THRESHOLD = 30;
+    private static final double STUCK_TARGET_DIST = 0.6;
+    private static final double STUCK_MOVE_EPS = 0.01;
     // Instead of teleporting a stuck follower straight to its target in one
     // frame, ease it there over a few ticks — same "catch up" behavior, just
     // spread out so it reads as a quick hop instead of a snap. Ease fraction
     // itself is configurable (feel.followerCatchupSpeed).
     private static final int CATCHUP_DURATION_TICKS = 6;
-
-    private static int dragSoundTick         = 0;
     private static final int DRAG_SOUND_INTERVAL = 8;
-
-    private static int collisionSoundCooldown = 0;
     private static final int COLLISION_SOUND_COOLDOWN_TICKS = 5;
+    /**
+     * Vanilla item entities are 0.25 wide.
+     */
+    private static final double ITEM_COLLISION_RADIUS = 0.125;
+    /**
+     * Long moves are split so a fast drag cannot tunnel through thin blocks.
+     */
+    private static final double COLLISION_STEP = 0.4;
+    private static ItemEntity draggedItem = null;
+    private static ItemEntity hoveredItem = null;
+    private static boolean wasMousePressed = false;
+    private static KeyMapping addToDragKey;
+    private static Vec3 currentVelocity = Vec3.ZERO;
+    private static Vec3 smoothPosition = Vec3.ZERO;
+    private static Vec3 prevPosition = Vec3.ZERO;
+    private static Vec3 lastFinalPos = Vec3.ZERO;
+    private static float dragTime = 0f;
+    private static int ticksSinceLastSync = 0;
+    // dynamicDragDistance is the TARGET distance (set instantly by scroll input).
+    // displayedDragDistance is what's actually used for positioning — it eases
+    // toward the target each tick so scrolling feels like a smooth zoom rather
+    // than an instant snap.
+    private static double dynamicDragDistance = -1;
+    private static double displayedDragDistance = -1;
+    private static int velocityHistoryIndex = 0;
+    private static ItemEntity pendingReleaseItem = null;
+    private static Vec3 pendingReleaseVelocity = Vec3.ZERO;
+    private static int dragSoundTick = 0;
+    private static int collisionSoundCooldown = 0;
+
+    public static ItemEntity getHoveredItem() {
+        return hoveredItem;
+    }
 
     public static void init() {
         addToDragKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.dragthings.add_to_drag",
                 InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G,
-                "key.categories.dragthings"
-        ));
-
-        setCraftingTargetKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.dragthings.set_crafting_target",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K,
                 "key.categories.dragthings"
         ));
 
@@ -131,7 +129,7 @@ public class ItemDragHandler {
                 pendingReleaseItem.setDeltaMovement(pendingReleaseVelocity);
                 pendingReleaseItem.setNoGravity(false);
                 pendingReleaseItem.noPhysics = false;
-                pendingReleaseItem     = null;
+                pendingReleaseItem = null;
                 pendingReleaseVelocity = Vec3.ZERO;
             }
 
@@ -146,10 +144,10 @@ public class ItemDragHandler {
 
             // ── START DRAGGING ────────────────────────────────────────────────
             if (isMousePressed && !wasMousePressed && hoveredItem != null) {
-                draggedItem   = hoveredItem;
+                draggedItem = hoveredItem;
                 smoothPosition = draggedItem.position();
-                prevPosition   = smoothPosition;
-                lastFinalPos   = smoothPosition;
+                prevPosition = smoothPosition;
+                lastFinalPos = smoothPosition;
                 currentVelocity = Vec3.ZERO;
                 dragTime = 0f;
                 ticksSinceLastSync = 0;
@@ -158,7 +156,7 @@ public class ItemDragHandler {
                 for (int i = 0; i < velocityHistory.length; i++) velocityHistory[i] = Vec3.ZERO;
 
                 double initialDist = client.player.getEyePosition().distanceTo(draggedItem.position());
-                dynamicDragDistance  = Math.max(MIN_DRAG_DIST, Math.min(MAX_DRAG_DIST, initialDist));
+                dynamicDragDistance = Math.max(MIN_DRAG_DIST, Math.min(MAX_DRAG_DIST, initialDist));
                 displayedDragDistance = dynamicDragDistance;
 
                 draggedItem.setNoGravity(true);
@@ -171,7 +169,7 @@ public class ItemDragHandler {
                     client.level.playLocalSound(
                             draggedItem.getX(), draggedItem.getY(), draggedItem.getZ(),
                             SoundEvents.WOOL_BREAK,
-                            SoundSource.PLAYERS, 0.18f, 1.6f, false
+                            SoundSource.PLAYERS, 0.18f * cfg.getSoundVolume(), 1.6f, false
                     );
                 }
 
@@ -179,7 +177,11 @@ public class ItemDragHandler {
                     ParticleEngine.spawnItemBurst(client, draggedItem, 6, ParticleEngine.Phase.GRAB);
                 }
 
-                followers.clear(); followerPos.clear(); followerVel.clear(); followerStuck.clear(); followerCatchupTicks.clear();
+                followers.clear();
+                followerPos.clear();
+                followerVel.clear();
+                followerStuck.clear();
+                followerCatchupTicks.clear();
                 ParticleEngine.clearTimers();
 
                 if (ClientPlayNetworking.canSend(DragItemPayload.TYPE)) {
@@ -217,7 +219,8 @@ public class ItemDragHandler {
                                 SoundSource.PLAYERS, 0.15f, 1.8f, false
                         );
                     }
-                    if (cfg.enableParticles) ParticleEngine.spawnItemBurst(client, hoveredItem, 4, ParticleEngine.Phase.GRAB);
+                    if (cfg.enableParticles)
+                        ParticleEngine.spawnItemBurst(client, hoveredItem, 4, ParticleEngine.Phase.GRAB);
 
                     if (ClientPlayNetworking.canSend(DragItemPayload.TYPE)) {
                         // FIX: same (0,0,0) teleport bug as the leader's start
@@ -268,7 +271,7 @@ public class ItemDragHandler {
                 displayedDragDistance += (dynamicDragDistance - displayedDragDistance) * GameplayConfig.physics().getDistanceEaseSpeed();
 
                 Vec3 targetPos = getTargetPosition(client, cfg);
-                Vec3 toTarget  = targetPos.subtract(smoothPosition);
+                Vec3 toTarget = targetPos.subtract(smoothPosition);
                 double distance = toTarget.length();
 
                 float weight = GameplayConfig.getWeightMultiplier(draggedItem.getItem());
@@ -288,9 +291,9 @@ public class ItemDragHandler {
                 double k = startupEase * GameplayConfig.physics().getDragForce() * invWeight * (0.4 + 0.6 * Math.tanh(distance * 1.2));
                 double c = 2.0 * Math.sqrt(k);
 
-                Vec3 springForce  = distance > 0.001 ? toTarget.scale(k) : Vec3.ZERO;
+                Vec3 springForce = distance > 0.001 ? toTarget.scale(k) : Vec3.ZERO;
                 Vec3 dampingForce = currentVelocity.scale(-c);
-                currentVelocity   = currentVelocity.add(springForce.add(dampingForce).scale(0.05));
+                currentVelocity = currentVelocity.add(springForce.add(dampingForce).scale(0.05));
 
                 double speed = currentVelocity.length();
                 double velCap = GameplayConfig.physics().getMaxVelocity() * invWeight;
@@ -298,7 +301,7 @@ public class ItemDragHandler {
                     currentVelocity = currentVelocity.normalize().scale(velCap);
                 }
 
-                prevPosition   = smoothPosition;
+                prevPosition = smoothPosition;
                 smoothPosition = smoothPosition.add(currentVelocity);
                 Vec3 intendedPos = smoothPosition; // pre-collision/pre-bobbing target for this tick
 
@@ -362,13 +365,13 @@ public class ItemDragHandler {
                 if (cfg.enableSound && dragSoundTick >= DRAG_SOUND_INTERVAL) {
                     double moveDist = resolvedPos.distanceTo(lastFinalPos);
                     if (moveDist > 0.02) {
-                        float vol   = (float) Math.min(moveDist * 4.0, 0.12f);
-                        float pitch = 0.8f + (float)(moveDist * 3.0);
+                        float vol = (float) Math.min(moveDist * 4.0, 0.12f);
+                        float pitch = 0.8f + (float) (moveDist * 3.0);
                         pitch = Math.min(pitch, 1.4f);
                         client.level.playLocalSound(
                                 resolvedPos.x, resolvedPos.y, resolvedPos.z,
                                 SoundEvents.AMETHYST_BLOCK_CHIME,
-                                SoundSource.PLAYERS, vol, pitch, false
+                                SoundSource.PLAYERS, vol * cfg.getSoundVolume(), pitch, false
                         );
                     }
                     dragSoundTick = 0;
@@ -384,30 +387,30 @@ public class ItemDragHandler {
                     double fInvWeight = 1.0 / fWeight;
 
                     Vec3 fToLeader = prevChainPos.subtract(fPos);
-                    double dist    = fToLeader.length();
-                    Vec3 fTarget   = dist > 0.001
+                    double dist = fToLeader.length();
+                    Vec3 fTarget = dist > 0.001
                             ? prevChainPos.subtract(fToLeader.normalize().scale(CHAIN_SPACING))
                             : fPos;
 
                     Vec3 fToTarget = fTarget.subtract(fPos);
-                    double fDist   = fToTarget.length();
-                    double fk      = GameplayConfig.physics().getDragForce() * fInvWeight * 0.6 * (0.4 + 0.6 * Math.tanh(fDist * 1.2));
-                    double fc      = 2.0 * Math.sqrt(fk);
-                    Vec3 fSpring   = fDist > 0.001 ? fToTarget.scale(fk) : Vec3.ZERO;
-                    Vec3 fDamping  = fVel.scale(-fc);
+                    double fDist = fToTarget.length();
+                    double fk = GameplayConfig.physics().getDragForce() * fInvWeight * 0.6 * (0.4 + 0.6 * Math.tanh(fDist * 1.2));
+                    double fc = 2.0 * Math.sqrt(fk);
+                    Vec3 fSpring = fDist > 0.001 ? fToTarget.scale(fk) : Vec3.ZERO;
+                    Vec3 fDamping = fVel.scale(-fc);
                     fVel = fVel.add(fSpring.add(fDamping).scale(0.05));
-                    double fSpeed  = fVel.length();
+                    double fSpeed = fVel.length();
                     double fVelCap = GameplayConfig.physics().getMaxVelocity() * fInvWeight * 0.8;
                     if (fSpeed > fVelCap)
                         fVel = fVel.normalize().scale(fVelCap);
 
                     Vec3 fTo = fPos.add(fVel);
 
-                    int stuckTicks   = followerStuck.get(fi);
+                    int stuckTicks = followerStuck.get(fi);
                     int catchupTicks = followerCatchupTicks.get(fi);
                     double actualMove = fTo.distanceTo(fPos);
                     boolean farFromTarget = fDist > STUCK_TARGET_DIST;
-                    boolean barelyMoving  = actualMove < STUCK_MOVE_EPS;
+                    boolean barelyMoving = actualMove < STUCK_MOVE_EPS;
 
                     if (catchupTicks == 0) {
                         if (farFromTarget && barelyMoving) {
@@ -470,7 +473,6 @@ public class ItemDragHandler {
                     ticksSinceLastSync = 0;
                 }
 
-                ChainRenderer.update(draggedItem, followers);
             }
 
             // ── RELEASE ───────────────────────────────────────────────────────
@@ -489,15 +491,16 @@ public class ItemDragHandler {
         Vec3 currentPos = draggedItem.position();
 
         Vec3 avgVelocity = computeWeightedVelocity();
-        double avgSpeed  = avgVelocity.length();
+        double avgSpeed = avgVelocity.length();
 
         if (GameplayConfig.physics().enableBlockPlacement
                 && avgSpeed < 0.04
-                && draggedItem.getItem().getItem() instanceof BlockItem
-                && tryPlaceBlock(client, draggedItem, cfg)) {
+                && tryUseDraggedItem(client, draggedItem)) {
             ItemTrailRenderer.stopTrail();
-            ChainRenderer.stop();
             ItemEntity placed = draggedItem;
+            // The server only cleans up the placed item itself, so chained
+            // followers still need a normal zero-velocity release.
+            releaseFollowers(Vec3.ZERO);
             clearDragState();
             placed.setGlowingTag(false);
             return;
@@ -525,7 +528,7 @@ public class ItemDragHandler {
         // noGravity set forever made items hang in mid-air on the client while
         // the server already let them fall.
         draggedItem.setNoGravity(true);
-        pendingReleaseItem     = draggedItem;
+        pendingReleaseItem = draggedItem;
         pendingReleaseVelocity = throwVelocity;
 
         if (cfg.enableParticles) {
@@ -538,14 +541,14 @@ public class ItemDragHandler {
                 client.level.playLocalSound(
                         currentPos.x, currentPos.y, currentPos.z,
                         SoundEvents.BUNDLE_DROP_CONTENTS,
-                        SoundSource.PLAYERS, 0.25f,
-                        0.9f + (float)(avgSpeed * 2.0), false
+                        SoundSource.PLAYERS, 0.25f * cfg.getSoundVolume(),
+                        0.9f + (float) (avgSpeed * 2.0), false
                 );
             } else {
                 client.level.playLocalSound(
                         currentPos.x, currentPos.y, currentPos.z,
                         SoundEvents.BUNDLE_INSERT,
-                        SoundSource.PLAYERS, 0.22f, 1.1f, false
+                        SoundSource.PLAYERS, 0.22f * cfg.getSoundVolume(), 1.1f, false
                 );
             }
         }
@@ -562,6 +565,17 @@ public class ItemDragHandler {
             ));
         }
 
+        releaseFollowers(throwVelocity);
+
+        Dragthings.LOGGER.debug("Throw spd={}", String.format("%.3f", throwVelocity.length()));
+        ItemEntity released = draggedItem;
+        ItemTrailRenderer.stopTrail();
+        clearDragState();
+        released.setGlowingTag(false);
+    }
+
+    /** Releases every chained follower with the leader's throw velocity (or none). */
+    private static void releaseFollowers(Vec3 throwVelocity) {
         try {
             for (int fi = 0; fi < followers.size(); fi++) {
                 ItemEntity follower = followers.get(fi);
@@ -591,15 +605,95 @@ public class ItemDragHandler {
         } catch (Exception ex) {
             Dragthings.LOGGER.warn("Error releasing drag followers", ex);
         } finally {
-            followers.clear(); followerPos.clear(); followerVel.clear(); followerStuck.clear(); followerCatchupTicks.clear();
+            followers.clear();
+            followerPos.clear();
+            followerVel.clear();
+            followerStuck.clear();
+            followerCatchupTicks.clear();
+        }
+    }
+
+    /**
+     * Release action that uses up the dragged item instead of throwing it:
+     * paintings/item frames go on a wall, other items go into an empty item
+     * frame, and BlockItems are placed as before.
+     */
+    private static boolean tryUseDraggedItem(Minecraft client, ItemEntity item) {
+        if (client.level == null || client.player == null) return false;
+        if (!GameplayConfig.physics().enableBlockPlacement) return false;
+        if (GameplayConfig.physics().placeRequiresShift && !client.player.isShiftKeyDown()) return false;
+
+        ItemStack stack = item.getItem();
+        if (stack.getItem() instanceof HangingEntityItem) {
+            return tryPlaceHanging(client, item);
+        }
+        if (!(stack.getItem() instanceof BlockItem) && tryPutInFrame(client, item)) {
+            return true;
+        }
+        return tryPlaceBlock(client, item, DragThingsConfig.get());
+    }
+
+    /** Sends the wall block/face for a painting or item frame placement. */
+    private static boolean tryPlaceHanging(Minecraft client, ItemEntity item) {
+        if (!ClientPlayNetworking.canSend(PlaceHangingPayload.TYPE)) return false;
+
+        Vec3 eyePos = client.player.getEyePosition();
+        Vec3 endPos = eyePos.add(lookDistance(client));
+        BlockHitResult hit = client.level.clip(new ClipContext(
+                eyePos, endPos, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
+        if (hit.getType() != HitResult.Type.BLOCK) return false;
+
+        Direction face = hit.getDirection();
+        // Hanging entities mount on walls, never on the top or bottom face.
+        if (face.getAxis().isVertical()) return false;
+
+        BlockPos supportPos = hit.getBlockPos();
+        if (!client.level.getBlockState(supportPos.relative(face)).canBeReplaced()) return false;
+
+        // The server runs the item's own useOn, so no local entity is spawned.
+        ClientPlayNetworking.send(new PlaceHangingPayload(item.getId(), supportPos, face));
+        Dragthings.LOGGER.debug("Hanging placement sent: {} on {} {}", item.getItem(), supportPos, face);
+        return true;
+    }
+
+    /** Sends the frame entity id when releasing an item onto an empty frame. */
+    private static boolean tryPutInFrame(Minecraft client, ItemEntity item) {
+        if (!ClientPlayNetworking.canSend(FrameItemPayload.TYPE)) return false;
+
+        Vec3 eyePos = client.player.getEyePosition();
+        Vec3 endPos = eyePos.add(lookDistance(client));
+        AABB search = client.player.getBoundingBox()
+                .expandTowards(endPos.subtract(eyePos))
+                .inflate(1.0);
+
+        EntityHitResult frameHit = ProjectileUtil.getEntityHitResult(
+                client.level, client.player, eyePos, endPos, search,
+                e -> e instanceof ItemFrame frame
+                        && frame.isAlive() && !frame.isRemoved()
+                        && frame.getItem().isEmpty());
+        if (frameHit == null) return false;
+
+        // Do not reach through a wall to a frame on the other side.
+        BlockHitResult blockHit = client.level.clip(new ClipContext(
+                eyePos, frameHit.getLocation(), ClipContext.Block.OUTLINE,
+                ClipContext.Fluid.NONE, client.player));
+        if (blockHit.getType() == HitResult.Type.BLOCK
+                && blockHit.getLocation().distanceToSqr(eyePos) < frameHit.getLocation().distanceToSqr(eyePos)) {
+            return false;
         }
 
-        Dragthings.LOGGER.debug("Throw spd={}", String.format("%.3f", throwVelocity.length()));
-        ItemEntity released = draggedItem;
-        ItemTrailRenderer.stopTrail();
-        ChainRenderer.stop();
-        clearDragState();
-        released.setGlowingTag(false);
+        ClientPlayNetworking.send(
+                new FrameItemPayload(item.getId(), frameHit.getEntity().getId()));
+        Dragthings.LOGGER.debug("Frame insert sent: {} -> frame #{}",
+                item.getItem(), frameHit.getEntity().getId());
+        return true;
+    }
+
+    private static Vec3 lookDistance(Minecraft client) {
+        double range = displayedDragDistance > 0
+                ? displayedDragDistance
+                : GameplayConfig.physics().getDragDistance();
+        return client.player.getLookAngle().scale(range + 1.0);
     }
 
     private static boolean tryPlaceBlock(Minecraft client, ItemEntity item,
@@ -615,18 +709,18 @@ public class ItemDragHandler {
         ItemStack stack = item.getItem();
         if (!(stack.getItem() instanceof BlockItem blockItem)) return false;
 
-        Vec3 eyePos  = client.player.getEyePosition();
+        Vec3 eyePos = client.player.getEyePosition();
         Vec3 lookVec = client.player.getLookAngle();
         double range = displayedDragDistance > 0 ? displayedDragDistance : GameplayConfig.physics().getDragDistance();
-        Vec3 endPos  = eyePos.add(lookVec.scale(range + 1.0));
+        Vec3 endPos = eyePos.add(lookVec.scale(range + 1.0));
 
         BlockHitResult hit = client.level.clip(new ClipContext(
                 eyePos, endPos, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
         if (hit.getType() != HitResult.Type.BLOCK) return false;
 
         BlockPos targetPos = hit.getBlockPos().relative(hit.getDirection());
-        Direction face     = hit.getDirection();
-        Vec3 hitLoc        = hit.getLocation();
+        Direction face = hit.getDirection();
+        Vec3 hitLoc = hit.getLocation();
 
         float hitX = (float) (hitLoc.x - Math.floor(hitLoc.x));
         float hitY = (float) (hitLoc.y - Math.floor(hitLoc.y));
@@ -672,24 +766,19 @@ public class ItemDragHandler {
 
     private static void playCollisionSound(Minecraft client, Vec3 pos, double speed) {
         BlockPos blockPos = BlockPos.containing(pos.x, pos.y - 0.2, pos.z);
-        BlockState state  = client.level.getBlockState(blockPos);
-        SoundType snd     = state.getSoundType();
+        BlockState state = client.level.getBlockState(blockPos);
+        SoundType snd = state.getSoundType();
 
-        float vol   = (float) Math.min(speed * 0.8, 0.15f);
-        float pitch = snd.getPitch() * (0.9f + (float)(Math.random() * 0.2));
+        float vol = (float) Math.min(speed * 0.8, 0.15f);
+        float pitch = snd.getPitch() * (0.9f + (float) (Math.random() * 0.2));
 
         client.level.playLocalSound(
                 pos.x, pos.y, pos.z,
                 snd.getHitSound(),
                 SoundSource.BLOCKS,
-                vol, pitch, false
+                vol * DragThingsConfig.get().getSoundVolume(), pitch, false
         );
     }
-
-    /** Vanilla item entities are 0.25 wide. */
-    private static final double ITEM_COLLISION_RADIUS = 0.125;
-    /** Long moves are split so a fast drag cannot tunnel through thin blocks. */
-    private static final double COLLISION_STEP = 0.4;
 
     public static Vec3 resolveBlockCollision(Minecraft client, Vec3 from, Vec3 to) {
         if (client.level == null || client.player == null) return to;
@@ -759,9 +848,9 @@ public class ItemDragHandler {
     }
 
     private static Vec3 getTargetPosition(Minecraft client, DragThingsConfig cfg) {
-        Vec3 eyePos  = client.player.getEyePosition();
+        Vec3 eyePos = client.player.getEyePosition();
         Vec3 lookVec = client.player.getLookAngle();
-        double dist  = displayedDragDistance > 0 ? displayedDragDistance : GameplayConfig.physics().getDragDistance();
+        double dist = displayedDragDistance > 0 ? displayedDragDistance : GameplayConfig.physics().getDragDistance();
         Vec3 rawTarget = eyePos.add(lookVec.scale(dist));
 
         net.minecraft.world.phys.BlockHitResult groundCheck = client.level.clip(
@@ -772,7 +861,7 @@ public class ItemDragHandler {
                         client.player));
         if (groundCheck.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
             Vec3 hitPos = groundCheck.getLocation();
-            Vec3 dir    = hitPos.subtract(eyePos).normalize();
+            Vec3 dir = hitPos.subtract(eyePos).normalize();
             return hitPos.subtract(dir.scale(0.15));
         }
 
@@ -780,9 +869,9 @@ public class ItemDragHandler {
     }
 
     private static ItemEntity findLookedAtItem(Minecraft client, DragThingsConfig cfg) {
-        Vec3 eyePos  = client.player.getEyePosition();
+        Vec3 eyePos = client.player.getEyePosition();
         Vec3 lookVec = client.player.getLookAngle();
-        Vec3 endPos  = eyePos.add(lookVec.scale(GameplayConfig.physics().getPickupRange()));
+        Vec3 endPos = eyePos.add(lookVec.scale(GameplayConfig.physics().getPickupRange()));
 
         AABB searchBox = new AABB(eyePos, endPos).inflate(1.0);
         List<ItemEntity> items = client.level.getEntitiesOfClass(ItemEntity.class, searchBox);
@@ -791,8 +880,9 @@ public class ItemDragHandler {
         double minDistance = Double.MAX_VALUE;
 
         for (ItemEntity item : items) {
+            if (item.getItem().is(dragthings.server.DragTags.UNDRAGGABLE_ITEMS)) continue;
             Vec3 toItem = item.position().subtract(eyePos).normalize();
-            double dot  = lookVec.dot(toItem);
+            double dot = lookVec.dot(toItem);
             if (dot > 0.95) {
                 double dist = eyePos.distanceTo(item.position());
                 if (dist < minDistance && dist < GameplayConfig.physics().getPickupRange()) {
@@ -810,14 +900,14 @@ public class ItemDragHandler {
             draggedItem.setNoGravity(false);
         }
         DragArmRenderer.onLocalRelease();
-        draggedItem   = null;
+        draggedItem = null;
         currentVelocity = Vec3.ZERO;
-        prevPosition    = Vec3.ZERO;
-        lastFinalPos    = Vec3.ZERO;
-        dragTime        = 0f;
+        prevPosition = Vec3.ZERO;
+        lastFinalPos = Vec3.ZERO;
+        dragTime = 0f;
         ticksSinceLastSync = 0;
-        dragSoundTick   = 0;
-        dynamicDragDistance  = -1;
+        dragSoundTick = 0;
+        dynamicDragDistance = -1;
         displayedDragDistance = -1;
         for (int i = 0; i < velocityHistory.length; i++) velocityHistory[i] = Vec3.ZERO;
         for (ItemEntity f : followers) {
@@ -825,9 +915,14 @@ public class ItemDragHandler {
             f.noPhysics = false;
             f.setGlowingTag(false);
         }
-        followers.clear(); followerPos.clear(); followerVel.clear(); followerStuck.clear(); followerCatchupTicks.clear();
+        followers.clear();
+        followerPos.clear();
+        followerVel.clear();
+        followerStuck.clear();
+        followerCatchupTicks.clear();
         ParticleEngine.clearTimers();
         ItemSquashStretchHandler.clearAll();
+        ItemOrientationHandler.clearAll();
     }
 
     private static void clearAll() {
@@ -835,19 +930,18 @@ public class ItemDragHandler {
         if (pendingReleaseItem != null) {
             pendingReleaseItem.noPhysics = false;
             pendingReleaseItem.setNoGravity(false);
-            pendingReleaseItem     = null;
+            pendingReleaseItem = null;
             pendingReleaseVelocity = Vec3.ZERO;
         }
         DragArmRenderer.onLocalRelease();
         ItemTrailRenderer.clearAll();
-        ChainRenderer.clearAll();
         clearDragState();
     }
 
-    public static boolean isDraggingFollower(ItemEntity e) { return followers.contains(e); }
-    public static List<ItemEntity> getFollowers() { return followers; }
-    public static boolean isDragging()            { return draggedItem != null; }
-    public static ItemEntity getDraggedItem()     { return draggedItem; }
-    public static Vec3 getCurrentVelocity()       { return currentVelocity; }
-    public static double getDynamicDragDistance() { return displayedDragDistance; }
+    public static boolean isDraggingFollower(ItemEntity e) {return followers.contains(e);}
+    public static List<ItemEntity> getFollowers() {return followers;}
+    public static boolean isDragging() {return draggedItem != null;}
+    public static ItemEntity getDraggedItem() {return draggedItem;}
+    public static Vec3 getCurrentVelocity() {return currentVelocity;}
+    public static double getDynamicDragDistance() {return displayedDragDistance;}
 }

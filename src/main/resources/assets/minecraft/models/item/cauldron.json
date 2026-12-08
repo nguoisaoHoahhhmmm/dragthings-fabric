@@ -1,0 +1,26 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "minecraft:item/cauldron"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 7401
+      },
+      "model": "dragthings:item/cauldron_water"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 7402
+      },
+      "model": "dragthings:item/cauldron_lava"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 7403
+      },
+      "model": "dragthings:item/cauldron_powder_snow"
+    }
+  ]
+}

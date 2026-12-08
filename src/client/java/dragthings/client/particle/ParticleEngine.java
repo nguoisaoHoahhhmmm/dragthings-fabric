@@ -1,6 +1,6 @@
 package dragthings.client.particle;
 
-import dragthings.ModParticles;
+import dragthings.registry.ModParticles;
 import dragthings.client.util.StoneColorRegistry;
 import dragthings.client.util.PlankColorRegistry;
 import dragthings.client.util.TerracottaColorRegistry;
@@ -308,19 +308,19 @@ public final class ParticleEngine {
                 // ModParticles.WOOL_PARTICLE has no dedicated ParticleOptions.
                 int[] rgb = resolveColor(spec, itemContext, mobContext, posContext);
                 if (rgb == null) return;
-                client.level.addParticle(dragthings.ModParticles.WOOL_PARTICLE, px, py, pz,
+                client.level.addParticle(ModParticles.WOOL_PARTICLE, px, py, pz,
                         rgb[0] / 255f, rgb[1] / 255f, rgb[2] / 255f);
             }
             case "wood_chip", "dragthings:wood_chip" -> {
                 int[] rgb = resolveColor(spec, itemContext, mobContext, posContext);
                 if (rgb == null) return;
-                client.level.addParticle(dragthings.ModParticles.WOOD_CHIP, px, py, pz,
+                client.level.addParticle(ModParticles.WOOD_CHIP, px, py, pz,
                         rgb[0] / 255f, rgb[1] / 255f, rgb[2] / 255f);
             }
             case "cobblestone_chip", "dragthings:cobblestone_chip" -> {
                 int[] rgb = resolveColor(spec, itemContext, mobContext, posContext);
                 if (rgb == null) return;
-                client.level.addParticle(dragthings.ModParticles.COBBLESTONE_CHIP, px, py, pz,
+                client.level.addParticle(ModParticles.COBBLESTONE_CHIP, px, py, pz,
                         rgb[0] / 255f, rgb[1] / 255f, rgb[2] / 255f);
             }
             case "plank_chip", "dragthings:plank_chip" -> {

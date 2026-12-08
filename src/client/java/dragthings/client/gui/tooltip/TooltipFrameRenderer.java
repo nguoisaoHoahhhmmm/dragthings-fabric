@@ -5,6 +5,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Rarity;
 import org.joml.Matrix4f;
 
 import java.util.List;
@@ -25,21 +27,20 @@ public final class TooltipFrameRenderer {
      * false: both lines start together at the top edge, the lower one drops
      * down. true: both start in the middle of the box and move apart.
      */
+    private static final ResourceLocation VANILLA_BACKGROUND =
+            ResourceLocation.withDefaultNamespace("tooltip/background");
+    private static final ResourceLocation VANILLA_FRAME =
+            ResourceLocation.withDefaultNamespace("tooltip/frame");
     private static final boolean OPEN_FROM_CENTER = false;
-    private static final int LINE_RGB = 0xFFFFFF;
-    private static final int LINE_THICKNESS = 1;
-    /** How far in from each end the lines take to reach full brightness. */
-    private static final float END_FADE_LENGTH = 40f;
-    /** Dark backdrop between the lines; 0 turns it off. */
-    private static final int BACKDROP_ALPHA = 0x66;
-    private static final int BACKDROP_RGB = 0x000000;
+    /** Default fade when a caller does not pass one. */
+    private static final int DEFAULT_END_FADE = 40;
 
     /** Frame centered on the screen, as long as it needs to be, never past the bottom. */
     public static int render(GuiGraphics g, Minecraft mc, TooltipAnimator anim,
                              List<Component> body, int top) {
         int screenH = mc.getWindow().getGuiScaledHeight();
         return renderAt(g, mc, anim, body, mc.getWindow().getGuiScaledWidth() / 2f, top,
-                Math.max(40, screenH - top - 40));
+                Math.max(40, screenH - top - 40), Rarity.COMMON);
     }
 
     /**
@@ -50,6 +51,13 @@ public final class TooltipFrameRenderer {
      */
     public static int renderAt(GuiGraphics g, Minecraft mc, TooltipAnimator anim,
                                List<Component> body, float cx, int top, int maxHeight) {
+        return renderAt(g, mc, anim, body, cx, top, maxHeight, Rarity.COMMON);
+    }
+
+    /** Same as above, with the item rarity used by the ACCENT style. */
+    public static int renderAt(GuiGraphics g, Minecraft mc, TooltipAnimator anim,
+                               List<Component> body, float cx, int top, int maxHeight,
+                               Rarity rarity) {
         if (body.isEmpty()) return top;
 
         TooltipLayout layout = TooltipLayout.of(mc.font, body, maxHeight);
@@ -67,44 +75,50 @@ public final class TooltipFrameRenderer {
         int topY = Math.round(anchor - openT * (anchor - top));
         int bottomY = Math.round(anchor + openT * (bottom - anchor));
         float lineHalfW = w * lineT / 2f;
-        int lineAlpha = Math.round(255f * Math.min(1f, lineT * 1.5f));
+        int thickness = TooltipSettings.frameLineThickness();
 
-        // Backdrop between the lines
-        if (BACKDROP_ALPHA > 0 && bottomY - topY > LINE_THICKNESS) {
-            fadeBar(g, cx, lineHalfW, topY + LINE_THICKNESS, bottomY,
-                    BACKDROP_RGB, Math.round(BACKDROP_ALPHA * openT));
-        }
-
-        // The two lines
-        fadeBar(g, cx, lineHalfW, topY, topY + LINE_THICKNESS, LINE_RGB, lineAlpha);
-        if (bottomY > topY) {
-            fadeBar(g, cx, lineHalfW, bottomY, bottomY + LINE_THICKNESS, LINE_RGB, lineAlpha);
+        if (TooltipSettings.style() == TooltipStyle.VANILLA) {
+            // The game's own tooltip: the box grows with the same animation.
+            int halfW = Math.round(lineHalfW);
+            int boxX = Math.round(cx) - halfW;
+            int boxW = halfW * 2;
+            int boxH = bottomY - topY + 1;
+            if (boxW >= 8 && boxH >= 8) {
+                g.blitSprite(VANILLA_BACKGROUND, boxX, topY, boxW, boxH);
+                g.blitSprite(VANILLA_FRAME, boxX, topY, boxW, boxH);
+            }
+        } else {
+            TooltipLineRenderer.draw(g.bufferSource().getBuffer(RenderType.gui()),
+                    g.pose().last().pose(), cx, lineHalfW, topY, bottomY,
+                    lineT, openT, 0f, 0f, TooltipSettings.accentColor(rarity));
         }
         g.flush(); // quads must be on screen before the scissor changes
 
         // Text, clipped to the gap between the lines so it is revealed as
         // they move apart.
         int textAlpha = Math.round(255f * openT);
-        if (textAlpha >= 8 && bottomY - topY > LINE_THICKNESS) {
+        if (textAlpha >= 8 && bottomY - topY > thickness) {
             g.enableScissor(
-                    (int) Math.floor(cx - w / 2f), topY + LINE_THICKNESS,
+                    (int) Math.floor(cx - w / 2f), topY + thickness,
                     (int) Math.ceil(cx + w / 2f), bottomY);
-            int color = (textAlpha << 24) | 0xFFFFFF;
+            int color = (textAlpha << 24) | TooltipSettings.textColor();
+            boolean shadow = TooltipSettings.textShadow();
             float left = cx - layout.width / 2f;
+            boolean centered = TooltipSettings.alignment() == TooltipAlignment.CENTER;
             for (int c = 0; c < layout.columns.size(); c++) {
-                int y = top + TooltipLayout.PADDING_Y;
+                int y = top + layout.paddingY;
                 for (Component line : layout.columns.get(c)) {
-                    int x = layout.isSingleColumn()
-                            ? Math.round(cx - mc.font.width(line) / 2f)
-                            : Math.round(left + layout.columnX[c]);
-                    g.drawString(mc.font, line, x, y, color, true);
+                    int x = Math.round(centered
+                            ? left + layout.columnX[c] + (layout.columnWidth[c] - mc.font.width(line)) / 2f
+                            : left + layout.columnX[c]);
+                    g.drawString(mc.font, line, x, y, color, shadow);
                     y += layout.lineHeight;
                 }
             }
             g.disableScissor();
         }
 
-        return bottomY + LINE_THICKNESS;
+        return bottomY + thickness;
     }
 
     /**
@@ -120,9 +134,15 @@ public final class TooltipFrameRenderer {
     /** Same bar into any vertex consumer / matrix (used by the world-space billboard). */
     public static void fadeBar(VertexConsumer vc, Matrix4f m, float cx, float halfW, float y1, float y2,
                                float z, int rgb, int peakAlpha) {
+        fadeBar(vc, m, cx, halfW, y1, y2, z, rgb, peakAlpha, DEFAULT_END_FADE);
+    }
+
+    /** Fading bar with a custom fade length at each end (0 = hard ends). */
+    public static void fadeBar(VertexConsumer vc, Matrix4f m, float cx, float halfW, float y1, float y2,
+                               float z, int rgb, int peakAlpha, int fadeLength) {
         if (halfW < 1f || peakAlpha <= 0 || y2 <= y1) return;
 
-        float fade = Math.min(END_FADE_LENGTH, halfW * 0.5f);
+        float fade = Math.min(Math.max(0, fadeLength), halfW * 0.5f);
         float xl = cx - halfW;
         float xr = cx + halfW;
 

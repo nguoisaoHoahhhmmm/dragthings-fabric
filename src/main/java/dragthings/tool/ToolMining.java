@@ -1,6 +1,8 @@
 package dragthings.tool;
 
 import dragthings.Dragthings;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
@@ -59,7 +61,7 @@ public final class ToolMining {
     /** A big sweep counts for at most this many swings. */
     private static final double MAX_SWING_SCALE = 3.0;
     /** Ticks without a swing before mining progress resets. */
-    private static final int IDLE_RESET = 40;
+    private static final int IDLE_RESET = 100;
 
     private ToolMining() {}
 
@@ -132,6 +134,9 @@ public final class ToolMining {
         ItemStack tool = item.getItem();
         BlockEntity be = sl.getBlockEntity(bp); // must be read before the block is removed
 
+        // Claim / protection mods can veto the break here, as for a normal player.
+        if (!PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(sl, player, bp, bs, be)) return;
+
         // Sends the break sound + particles (level event 2001) to everyone
         // EXCEPT this player, because in vanilla their own client plays it.
         bs.getBlock().playerWillDestroy(sl, bp, bs, player);
@@ -144,6 +149,7 @@ public final class ToolMining {
         if (canHarvest) {
             bs.getBlock().playerDestroy(sl, player, bp, bs, be, tool); // drops with Fortune / Silk Touch
         }
+        PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(sl, player, bp, bs, be);
         wearOut(item, player);
         Dragthings.LOGGER.debug("DragTool broke {} @ {}", bs.getBlock(), bp);
     }
@@ -153,6 +159,8 @@ public final class ToolMining {
     /** Right-click the tool on a block (strip, path, till...). */
     public static void useOn(ServerLevel sl, ServerPlayer player, ItemEntity item, BlockHitResult hit) {
         ItemStack tool = item.getItem();
+        if (UseBlockCallback.EVENT.invoker().interact(player, sl, InteractionHand.MAIN_HAND, hit)
+                != InteractionResult.PASS) return;
         InteractionResult res = tool.useOn(new UseOnContext(sl, player, InteractionHand.MAIN_HAND, tool, hit));
         if (res.consumesAction()) syncStack(item);
     }

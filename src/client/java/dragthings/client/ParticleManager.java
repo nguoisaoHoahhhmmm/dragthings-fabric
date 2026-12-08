@@ -1,7 +1,7 @@
 package dragthings.client;
 
 // Sửa lại đường dẫn import cho đúng với package thực tế của ModParticles
-import dragthings.ModParticles;
+import dragthings.registry.ModParticles;
 import dragthings.client.particle.FallingLeafParticle;
 import dragthings.client.particle.WoolParticle;
 import dragthings.client.particle.BoneParticle;

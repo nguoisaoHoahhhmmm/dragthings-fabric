@@ -42,6 +42,7 @@ public final class DragSession {
     private final boolean originalNoGravity;
     private final boolean originalNoPhysics;
     private final boolean originalInvulnerable;
+    private final boolean originalNoAi;
     private final int originalItemAge;
 
     public DragSession(ServerPlayer player, int entityId, Kind kind,
@@ -57,6 +58,10 @@ public final class DragSession {
         this.originalNoPhysics = entity.noPhysics;
         this.originalInvulnerable = entity.isInvulnerable();
         this.originalItemAge = entity instanceof ItemEntity item ? item.getAge() : 0;
+        this.originalNoAi = entity instanceof Mob mob && mob.isNoAi();
+
+        // If the server dies mid-drag, this note lets the entity be fixed on its next load.
+        HeldMarker.mark(entity, originalNoGravity, originalNoAi, originalInvulnerable, originalItemAge);
     }
 
     public ServerPlayer player() { return player; }
@@ -99,7 +104,7 @@ public final class DragSession {
         entity.setNoGravity(originalNoGravity);
 
         if (kind == Kind.MOB && entity instanceof Mob mob) {
-            mob.setNoAi(false);
+            mob.setNoAi(originalNoAi);
         }
         if (kind == Kind.MOB && entity instanceof LivingEntity living) {
             living.setInvulnerable(originalInvulnerable);
@@ -109,5 +114,6 @@ public final class DragSession {
             // value, so the saved age is the whole lifetime state.
             item.age = originalItemAge;
         }
+        HeldMarker.clear(entity);
     }
 }

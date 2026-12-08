@@ -1,6 +1,7 @@
 package dragthings.server;
 
 import dragthings.Dragthings;
+import dragthings.config.GameplayConfig;
 import dragthings.network.MobDragPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerLevel;
@@ -33,8 +34,10 @@ public final class MobDragServer {
                     if (payload.isDragging()) {
                         if (session == null) {
                             if (DragSessionRegistry.get(payload.entityId()) != null) return;
+                            // The server decides what can be carried, not the client.
+                            if (!MobDragRules.canGrab(player, mob)) return;
                             double distSq = player.distanceToSqr(mob.getX(), mob.getY(), mob.getZ());
-                            if (distSq > DragConstants.MAX_DRAG_DISTANCE_SQ) {
+                            if (distSq > MobDragRules.maxStartDistanceSq()) {
                                 Dragthings.LOGGER.warn("Player {} tried to drag mob too far ({} blocks²)",
                                         player.getName().getString(), (int) distSq);
                                 return;
@@ -45,7 +48,7 @@ public final class MobDragServer {
 
                             // Remember the ORIGINAL flag once, so release
                             // restores it instead of forcing false.
-                            if (payload.invulnerable()) mob.setInvulnerable(true);
+                            if (GameplayConfig.mobDrag().invulnerableWhileDragged) mob.setInvulnerable(true);
                             return;
                         }
 
@@ -63,7 +66,7 @@ public final class MobDragServer {
                         mob.setNoGravity(true);
                         mob.noPhysics = true;
                         mob.fallDistance = 0;
-                        if (payload.invulnerable()) mob.setInvulnerable(true);
+                        if (GameplayConfig.mobDrag().invulnerableWhileDragged) mob.setInvulnerable(true);
                         return;
                     }
 

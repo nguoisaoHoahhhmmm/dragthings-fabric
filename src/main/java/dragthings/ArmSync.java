@@ -2,6 +2,7 @@ package dragthings;
 
 import dragthings.network.ArmGrabPayload;
 import dragthings.network.ArmStatePayload;
+import dragthings.server.DragConstants;
 import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -28,10 +29,6 @@ public final class ArmSync {
 
     private ArmSync() {}
 
-    // Same slack as Dragthings.MAX_DRAG_DISTANCE_SQ: leader reach (12) plus
-    // generous headroom, still blocks absurd forged distances.
-    private static final double MAX_DIST_SQ = 24.0 * 24.0;
-
     /** player UUID -> item entity id their arm is currently reaching for. */
     private static final Map<UUID, Integer> ACTIVE = new ConcurrentHashMap<>();
 
@@ -49,7 +46,7 @@ public final class ArmSync {
                                 || (e instanceof LivingEntity && !(e instanceof Player));
                         if (!grabbable
                                 || !e.isAlive()
-                                || player.distanceToSqr(e) > MAX_DIST_SQ) {
+                                || player.distanceToSqr(e) > DragConstants.maxDragDistanceSq()) {
                             itemId = -1; // forged or stale request: treat as release
                         }
                     }

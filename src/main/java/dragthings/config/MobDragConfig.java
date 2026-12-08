@@ -20,6 +20,8 @@ public final class MobDragConfig {
     public boolean allowNeutral = true;
     public boolean allowHostile = false;
     public boolean allowBoss = false;
+    /** false: a tamed pet can only be carried by its owner. */
+    public boolean allowOthersPets = false;
 
     public List<String> extraAllowlist = new ArrayList<>();
     public List<String> extraBlacklist = new ArrayList<>();
@@ -33,8 +35,8 @@ public final class MobDragConfig {
 
     void sanitize() {
         mobPickupRange = ConfigFiles.clamp(mobPickupRange, 2, 10);
-        if (extraAllowlist == null) extraAllowlist = new ArrayList<>();
-        if (extraBlacklist == null) extraBlacklist = new ArrayList<>();
+        extraAllowlist = ConfigFiles.cleanIds(extraAllowlist, "mob_drag.json extraAllowlist");
+        extraBlacklist = ConfigFiles.cleanIds(extraBlacklist, "mob_drag.json extraBlacklist");
         allowSet = new HashSet<>(extraAllowlist);
         blockSet = new HashSet<>(extraBlacklist);
     }

@@ -29,6 +29,8 @@ public final class ServerTickHandler {
             ChestLootRitual.tick();
             EnderChestRitual.tick();
             BundleRitual.tick();
+            VillagerTradeRitual.tick(server);
+            DyeBlockRitual.tick();
         });
     }
 }

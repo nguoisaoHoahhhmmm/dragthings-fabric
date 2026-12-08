@@ -5,8 +5,10 @@ import dragthings.ritual.AnvilRitual;
 import dragthings.ritual.BundleRitual;
 import dragthings.ritual.ChestLootRitual;
 import dragthings.ritual.CraftingRitual;
+import dragthings.ritual.DyeBlockRitual;
 import dragthings.ritual.EnchantRitual;
 import dragthings.ritual.EnderChestRitual;
+import dragthings.ritual.FluidFillRitual;
 import dragthings.ritual.FurnaceRitual;
 import dragthings.ritual.GrindstoneRitual;
 import dragthings.ritual.SmithingRitual;
@@ -28,6 +30,9 @@ public final class DragRitualSupport {
     public static void register(DragSession session, ServerPlayer player,
                                 ServerLevel level, ItemEntity item, boolean sneaking) {
         int id = item.getId();
+        if (item.getItem().is(Items.FILLED_MAP)) {
+            MapPreviewSync.send(player, level, item.getItem());
+        }
         if (BundleRitual.isBundle(item.getItem())) {
             BundleRitual.onStartDrag(id, level, player, sneaking);
             session.addRitual("bundle");
@@ -66,6 +71,14 @@ public final class DragRitualSupport {
             EnderChestRitual.onStartDrag(id, level, player);
             session.addRitual("enderChest");
         }
+        if (FluidFillRitual.accepts(item.getItem())) {
+            FluidFillRitual.onStartDrag(id, level, player);
+            session.addRitual("fluidFill");
+        }
+        if (DyeBlockRitual.accepts(item.getItem())) {
+            DyeBlockRitual.onStartDrag(id, level, player);
+            session.addRitual("dyeBlock");
+        }
     }
 
     /** Stops only the rituals this session started. Safe to call more than once. */
@@ -85,6 +98,8 @@ public final class DragRitualSupport {
         if (session.hasRitual("crafting")) CraftingRitual.onRelease(id);
         if (session.hasRitual("chestLoot")) ChestLootRitual.onRelease(id);
         if (session.hasRitual("enderChest")) EnderChestRitual.onRelease(id);
+        if (session.hasRitual("fluidFill")) FluidFillRitual.onRelease(id);
+        if (session.hasRitual("dyeBlock")) DyeBlockRitual.onRelease(id);
 
         session.clearRituals();
     }

@@ -39,6 +39,11 @@ public final class WeightConfig {
         weightInfluence = ConfigFiles.clamp(weightInfluence, 0, 10);
         stackWeightInfluence = ConfigFiles.clamp(stackWeightInfluence, 0, 10);
         if (itemWeights == null) itemWeights = defaultWeights();
+        itemWeights.keySet().removeIf(id -> {
+            boolean bad = !ConfigFiles.isValidId(id);
+            if (bad) dragthings.Dragthings.LOGGER.warn("weight.json itemWeights: \"{}\" is not a valid item id, ignoring it", id);
+            return bad;
+        });
         itemWeights.replaceAll((id, w) -> w == null ? 1f : ConfigFiles.clamp(w, 0.2f, 2.0f));
     }
 

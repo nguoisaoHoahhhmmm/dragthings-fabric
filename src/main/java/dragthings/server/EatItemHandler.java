@@ -40,8 +40,6 @@ public final class EatItemHandler {
                     if (player == null || player.level() == null) return;
 
                     if (!(player.level() instanceof ServerLevel level)) return;
-                    if (DragSessionRegistry.getOwned(payload.entityId(), player) == null) return;
-
                     Entity entity = level.getEntity(payload.entityId());
                     if (!(entity instanceof ItemEntity itemEntity) || !itemEntity.isAlive()) return;
 
@@ -51,13 +49,13 @@ public final class EatItemHandler {
 
                     double distSq = player.distanceToSqr(
                             itemEntity.getX(), itemEntity.getY(), itemEntity.getZ());
-                    if (distSq > DragConstants.MAX_EAT_REACH_SQ) {
+                    if (distSq > DragConstants.eatReachSq()) {
                         Dragthings.LOGGER.warn("Player {} tried to eat/drink an item too far away ({} blocks²)",
                                 player.getName().getString(), (int) distSq);
                         return;
                     }
 
-                    ItemStack stack = itemEntity.getItem();
+                    ItemStack stack = itemEntity.getItem().copy();
                     if (!consume(player, itemEntity, stack)) return;
                     lastEatTick.put(player.getUUID(), now);
 
@@ -67,7 +65,9 @@ public final class EatItemHandler {
 
                     // Eating is an action on its own; stop tracking this drag
                     // so an abandoned session cannot keep the item floating.
-                    DragItemHandler.cleanupWithoutThrow(player, payload.entityId());
+                    if (DragSessionRegistry.getOwned(payload.entityId(), player) != null) {
+                        DragItemHandler.cleanupWithoutThrow(player, payload.entityId());
+                    }
                 }));
     }
 

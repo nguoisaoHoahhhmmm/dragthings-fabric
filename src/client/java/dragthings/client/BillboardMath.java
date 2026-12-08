@@ -4,8 +4,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Small shared math helpers for the ribbon/billboard renderers
- * (ChainRenderer, ItemTrailRenderer). Pulled out of both files since they
- * had identical copies of billboardRight().
+ * (ItemTrailRenderer and the other billboards).
  */
 final class BillboardMath {
 

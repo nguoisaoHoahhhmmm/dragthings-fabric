@@ -57,6 +57,11 @@ public class EatDrinkHandler {
     private static final int DRINK_HOLD_TICKS = 14; // 0.7s
 
     public static ItemEntity getHoveredFood() { return hoveredFood; }
+
+    /** Name of the key currently bound to eat / drink, for tooltip hints. */
+    public static String keyLabel() {
+        return eatKey == null ? "R" : eatKey.getTranslatedKeyMessage().getString();
+    }
     public static boolean isHolding() { return hoveredFood != null && holdTicks > 0; }
     public static float getProgress() {
         if (requiredTicks <= 0) return 0f;
@@ -90,6 +95,7 @@ public class EatDrinkHandler {
             }
 
             ItemEntity candidate = ItemDragHandler.getHoveredItem();
+            if (candidate != null && candidate.getItem().is(dragthings.server.DragTags.UNEATABLE_ITEMS)) candidate = null;
             FoodProperties food = candidate != null
                     ? candidate.getItem().get(DataComponents.FOOD)
                     : null;
@@ -106,7 +112,8 @@ public class EatDrinkHandler {
                 hoveredFood   = candidate;
                 holdTicks     = 0;
                 completed     = false;
-                requiredTicks = food != null ? computeRequiredTicks(food) : DRINK_HOLD_TICKS;
+                requiredTicks = (food != null && !isDrink(candidate.getItem()))
+                        ? computeRequiredTicks(food) : DRINK_HOLD_TICKS;
             }
 
             if (eatKey.isDown()) {

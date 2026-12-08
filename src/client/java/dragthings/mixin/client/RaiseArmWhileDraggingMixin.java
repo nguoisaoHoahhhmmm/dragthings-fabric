@@ -57,9 +57,10 @@ public class RaiseArmWhileDraggingMixin {
 
         prevRaise = currentRaise;
 
+        float target = TARGET_RAISE * cfg.arm.raiseAmount / 100f;
         if (ItemDragHandler.isDragging()) {
-            currentRaise += (TARGET_RAISE - currentRaise) * RAISE_SPEED;
-            if (Math.abs(TARGET_RAISE - currentRaise) < DEAD_ZONE) currentRaise = TARGET_RAISE;
+            currentRaise += (target - currentRaise) * RAISE_SPEED;
+            if (Math.abs(target - currentRaise) < DEAD_ZONE) currentRaise = target;
         } else {
             currentRaise *= (1f - LOWER_SPEED);
             if (currentRaise < DEAD_ZONE) { currentRaise = 0f; prevRaise = 0f; }

@@ -37,7 +37,6 @@ public final class ContainerBillboardRenderer {
     // ── Tuning (the on/off switches are in the Cloth config: containerPreview) ──
     private static final double MAX_DISTANCE = 16.0;
     /** Blocks between the item and the bottom of the panel. */
-    private static final float HEIGHT_ABOVE = 0.5f;
     /** World size of one GUI pixel at 2.5 blocks away. */
     private static final float PIXEL_SIZE = 0.006f;
     private static final float OPEN_SECONDS = 0.35f;
@@ -82,13 +81,13 @@ public final class ContainerBillboardRenderer {
 
         float partial = ctx.tickCounter().getGameTimeDeltaPartialTick(false);
         Vec3 cam = ctx.camera().getPosition();
-        Vec3 anchor = shown.getPosition(partial).add(0, HEIGHT_ABOVE, 0);
+        Vec3 anchor = shown.getPosition(partial).add(0, cfg().heightAbove / 100f, 0);
         double dist = cam.distanceTo(anchor);
         if (dist > MAX_DISTANCE) return;
 
         readContents(shown.getItem(), System.currentTimeMillis());
 
-        float s = PIXEL_SIZE * Mth.clamp((float) dist / 2.5f, 0.7f, 3f);
+        float s = PIXEL_SIZE * cfg().scale / 100f * Mth.clamp((float) dist / 2.5f, 0.7f, 3f);
         PoseStack ps = ctx.matrixStack();
         ps.pushPose();
         ps.translate(anchor.x - cam.x, anchor.y - cam.y, anchor.z - cam.z);
@@ -97,6 +96,7 @@ public final class ContainerBillboardRenderer {
         boolean shulker = shown.getItem().getItem() instanceof BlockItem bi && bi.getBlock() instanceof ShulkerBoxBlock;
         ContainerPanelDrawer.draw(mc, ps, ctx.consumers(), current, FLASH_AT,
                 System.currentTimeMillis(), appear, shown.getItem().getHoverName(),
+                shown.getItem().getRarity(),
                 shulker ? SHULKER_TEXTURE : CHEST_TEXTURE, shulker ? 167 : 222);
         ps.popPose();
     }

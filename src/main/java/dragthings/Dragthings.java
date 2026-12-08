@@ -2,8 +2,11 @@ package dragthings;
 
 import dragthings.config.GameplayConfig;
 import dragthings.ritual.*;
+import dragthings.ritual.trade.TradeEvents;
+import dragthings.server.DragCommand;
 import dragthings.server.DragItemHandler;
 import dragthings.server.EatItemHandler;
+import dragthings.server.HeldRecovery;
 import dragthings.server.MobDragServer;
 import dragthings.server.ModPayloads;
 import dragthings.server.PlaceBlockHandler;
@@ -50,8 +53,11 @@ public class Dragthings implements ModInitializer {
         EatItemHandler.register();
         PlaceBlockHandler.register();
         ServerTickHandler.register();
+        HeldRecovery.register();
+        DragCommand.register();
         ArmSync.init();
         GameplayConfig.load();
         BundleRitual.registerReceiver();
+        TradeEvents.register();
     }
 }

@@ -101,7 +101,8 @@ public final class EnchantOrbFx {
             ORBS.add(new Orb(tableId, playerId, start, ctrl, tableNow, delay, 3 + rnd.nextInt(5)));
         }
         level.playLocalSound(player.getX(), player.getY(), player.getZ(),
-                SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.35f, 0.7f, false);
+                SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS,
+                DragThingsConfig.get().getSoundVolume() * 0.35f, 0.7f, false);
     }
 
     /** Enchant happened: any orb still on the way just vanishes. */
@@ -138,7 +139,7 @@ public final class EnchantOrbFx {
             if (t >= 1f) {
                 level.playLocalSound(o.lastTable.x, o.lastTable.y, o.lastTable.z,
                         SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS,
-                        0.3f, 1.0f + level.random.nextFloat() * 0.6f, false);
+                        DragThingsConfig.get().getSoundVolume() * 0.3f, 1.0f + level.random.nextFloat() * 0.6f, false);
                 level.addParticle(ParticleTypes.ENCHANT, o.lastTable.x, o.lastTable.y, o.lastTable.z, 0, 0.05, 0);
                 it.remove();
             }

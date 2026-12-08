@@ -4,7 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dragthings.client.DragThingsConfig;
 import dragthings.client.ItemDragHandler;
-import dragthings.client.gui.tooltip.TooltipFrameRenderer;
+import dragthings.client.gui.tooltip.TooltipPanelFrame;
+import dragthings.client.gui.tooltip.TooltipSettings;
 import dragthings.ritual.BundleRitual;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -19,6 +20,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -31,15 +33,15 @@ import java.util.List;
  * A billboard above a Bundle you are dragging (or hovering) showing what is in
  * it: the stacks in a small grid, and a bar for how full it is.
  *
- * A bundle has no inventory screen, so unlike the chest preview this panel is
- * drawn with plain rectangles in the tooltip style (dark panel, purple border)
- * rather than a vanilla GUI texture. Same switches as the container preview
- * (containerPreview in the config): enabled, showOnHover, requireShift.
+ * A bundle has no inventory screen, so unlike the chest preview this panel
+ * uses the same frame style as the item tooltip (including a resource-pack
+ * recoloured VANILLA tooltip) instead of a vanilla GUI texture. Same switches
+ * as the container preview (containerPreview in the config): enabled,
+ * showOnHover, requireShift.
  */
 public final class BundleBillboardRenderer {
 
     private static final double MAX_DISTANCE = 16.0;
-    private static final float HEIGHT_ABOVE = 0.5f;
     private static final float PIXEL_SIZE = 0.006f;
     private static final float OPEN_SECONDS = 0.3f;
     private static final float CLOSE_SECONDS = 0.2f;
@@ -62,9 +64,6 @@ public final class BundleBillboardRenderer {
     private static final float Z_ITEM = 1.6f;
     private static final float Z_TEXT = 3.5f;
 
-    private static final int BG = 0xF0100010;        // vanilla tooltip colours
-    private static final int BORDER_TOP = 0x505000FF;
-    private static final int BORDER_BOTTOM = 0x5028007F;
     private static final int CELL_FILL = 0x30FFFFFF;
     private static final int BAR_BACK = 0xFF2B2B2B;
     private static final int BAR_FILL = 0xFF6A9BFF;
@@ -106,7 +105,7 @@ public final class BundleBillboardRenderer {
 
         float partial = ctx.tickCounter().getGameTimeDeltaPartialTick(false);
         Vec3 cam = ctx.camera().getPosition();
-        Vec3 anchor = shown.getPosition(partial).add(0, HEIGHT_ABOVE, 0);
+        Vec3 anchor = shown.getPosition(partial).add(0, cfg().heightAbove / 100f, 0);
         double dist = cam.distanceTo(anchor);
         if (dist > MAX_DISTANCE) return;
 
@@ -115,13 +114,14 @@ public final class BundleBillboardRenderer {
         readContents(contents, nowMs);
         float fullness = Mth.clamp(contents.weight().floatValue(), 0f, 1f);
 
-        float s = PIXEL_SIZE * Mth.clamp((float) dist / 2.5f, 0.7f, 3f);
+        float s = PIXEL_SIZE * cfg().scale / 100f * Mth.clamp((float) dist / 2.5f, 0.7f, 3f);
         PoseStack ps = ctx.matrixStack();
         ps.pushPose();
         ps.translate(anchor.x - cam.x, anchor.y - cam.y, anchor.z - cam.z);
         ps.mulPose(ctx.camera().rotation());
         ps.scale(s, -s, s);
-        draw(mc, ps, ctx.consumers(), nowMs, fullness, shown.getItem().getHoverName());
+        draw(mc, ps, ctx.consumers(), nowMs, fullness, shown.getItem().getHoverName(),
+                shown.getItem().getRarity());
         ps.popPose();
     }
 
@@ -138,7 +138,7 @@ public final class BundleBillboardRenderer {
 
     /** Origin = the middle of the panel's BOTTOM edge, so it grows upward like the chest panel. */
     private static void draw(Minecraft mc, PoseStack ps, MultiBufferSource buffers, long nowMs,
-                             float fullness, Component title) {
+                             float fullness, Component title, Rarity rarity) {
         Font font = mc.font;
         Matrix4f m = ps.last().pose();
 
@@ -146,7 +146,6 @@ public final class BundleBillboardRenderer {
         float openT = Mth.clamp((appear - 0.4f) / 0.6f, 0f, 1f);
         openT = openT * openT * (3f - 2f * openT);
         int a = Math.round(255f * openT);
-        int lineAlpha = Math.round(255f * Math.min(1f, lineT * 1.5f));
 
         int rows = Math.max(1, (current.size() + COLUMNS - 1) / COLUMNS);
         int panelH = PAD + TITLE_H + rows * CELL + BAR_GAP + BAR_H + PAD;
@@ -156,18 +155,15 @@ public final class BundleBillboardRenderer {
         // Never keep a VertexConsumer across a call that asks for another RenderType
         // (it ends the open builder: "Not building!"). Fresh buffer every time.
         float halfW = (PANEL_W / 2f + DIVIDER_EXTRA_W) * lineT;
-        TooltipFrameRenderer.fadeBar(buffers.getBuffer(RenderType.gui()), m, 0f, halfW,
-                top - DIVIDER_GAP - 1, top - DIVIDER_GAP, Z_CELL, 0xFFFFFF, lineAlpha);
-        TooltipFrameRenderer.fadeBar(buffers.getBuffer(RenderType.gui()), m, 0f, halfW,
-                DIVIDER_GAP, DIVIDER_GAP + 1, Z_CELL, 0xFFFFFF, lineAlpha);
+        TooltipPanelFrame.divider(mc, buffers.getBuffer(RenderType.gui()), m, 0f, halfW,
+                top - DIVIDER_GAP - TooltipSettings.lineThickness(), Z_CELL, lineT, rarity);
+        TooltipPanelFrame.divider(mc, buffers.getBuffer(RenderType.gui()), m, 0f, halfW,
+                DIVIDER_GAP, Z_CELL, lineT, rarity);
         if (a < 8) return;
 
-        // Panel: background and a 1px two-colour border
-        rect(buffers, m, left, top, left + PANEL_W, top + panelH, Z_PANEL, withAlpha(BG, a));
-        rect(buffers, m, left, top, left + PANEL_W, top + 1, Z_CELL, withAlpha(BORDER_TOP, a));
-        rect(buffers, m, left, top + panelH - 1, left + PANEL_W, top + panelH, Z_CELL, withAlpha(BORDER_BOTTOM, a));
-        rect(buffers, m, left, top + 1, left + 1, top + panelH - 1, Z_CELL, withAlpha(BORDER_TOP, a));
-        rect(buffers, m, left + PANEL_W - 1, top + 1, left + PANEL_W, top + panelH - 1, Z_CELL, withAlpha(BORDER_BOTTOM, a));
+        // Same frame/backdrop as the tooltip (style + resource-pack aware).
+        TooltipPanelFrame.draw(mc, buffers.getBuffer(RenderType.gui()), m,
+                left, top, left + PANEL_W, top + panelH, openT, rarity);
 
         font.drawInBatch(title, left + PAD, top + PAD - 1, (a << 24) | 0xFFFFFF, false,
                 new Matrix4f(m).translate(0f, 0f, Z_TEXT), buffers, Font.DisplayMode.NORMAL, 0, 0xF000F0);
@@ -198,8 +194,7 @@ public final class BundleBillboardRenderer {
             ps.pushPose();
             ps.translate(cx + 8.5f, cy + 8.5f, Z_ITEM);
             ps.scale(16f * itemScale, -16f * itemScale, 0.05f * itemScale);
-            mc.getItemRenderer().renderStatic(stack, ItemDisplayContext.GUI, 0xF000F0,
-                    OverlayTexture.NO_OVERLAY, ps, buffers, mc.level, i);
+            ContainerPanelDrawer.renderItemLit(mc, ps, buffers, stack, i);
             ps.popPose();
 
             if (stack.getCount() > 1 && a >= 120) {

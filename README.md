@@ -31,7 +31,7 @@ With this mod, you can grab dropped items, move them around, throw them, and int
 - **Throwing:** Flick your mouse and release **Right Click** to throw an item. The throwing force depends on your movement.
 - **Weight System:** Different items have different weights. Heavy objects like anvils move more slowly, while lighter items are easier to handle. Item weights can be customized through Cloth Config.
 - **Multi-Drag:** Chain up to **3 items** together and move them as a group (adjustable in `physics.json`).
-- **Block Placement:** Drag a placeable block onto a surface, then release to place it directly into the world.
+- **Block Placement:** Drag a placeable block onto a surface, then release to place it directly into the world. Paintings and item frames mount on walls, and other items can be released into an empty item frame.
 
 ## Automated Rituals & Block Functions
 
@@ -62,7 +62,7 @@ Supports both **Fortune** and **Silk Touch**.
 - **Pick Up & Move:** Look at a dropped item, then hold **Right Click** to grab it. Move your camera to drag it around.
 - **Throw:** Flick your camera and release **Right Click** to throw the item. The faster you move, the farther it goes.
 - **Chain Items (Multi-Drag):** While dragging an item, look at another item and press **G** *(default keybind, configurable in Controls)* to chain them together. You can chain up to **3 items**.
-- **Place Blocks:** Drag a placeable block onto a solid surface, then release **Right Click** to place it.
+- **Place Blocks:** Drag a placeable block onto a solid surface, then release **Right Click** to place it. The same release mounts paintings and item frames on walls, or puts an item into an empty item frame.
 
 If you're not sure how something works, take a look at the videos in the **Gallery** section.
 

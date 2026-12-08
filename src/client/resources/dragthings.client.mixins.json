@@ -11,13 +11,17 @@
 		"MobDragGlowMixin",
 		"ItemEntityScaleMixin",
 		"ItemSquashStretchMixin",
+		"ItemEntityOrientationMixin",
 		"ItemCameraShakeMixin",
 		"MobDragScaleMixin",
 		"MobDragIconMixin",
 		"MobDragHitboxMixin",
 		"ItemPhysicLiteScaleMixin",
 		"PlayerRendererMixin",
-		"ItemInHandRendererMixin"
+		"ItemInHandRendererMixin",
+		"CrosshairHideMixin",
+		"MerchantMenuMixin",
+		"ItemEntityOrientationMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
