@@ -2,6 +2,7 @@ package dragthings.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dragthings.Dragthings;
+import dragthings.api.DragSpaces;
 import dragthings.client.arm.DragArmRenderer;
 import dragthings.client.particle.ParticleEngine;
 import dragthings.config.GameplayConfig;
@@ -155,7 +156,11 @@ public class ItemDragHandler {
                 velocityHistoryIndex = 0;
                 for (int i = 0; i < velocityHistory.length; i++) velocityHistory[i] = Vec3.ZERO;
 
-                double initialDist = client.player.getEyePosition().distanceTo(draggedItem.position());
+                // The grab distance is measured in global (world) space:
+                // a dragged item living in a sub-level has raw coordinates
+                // far away from the player's eye.
+                double initialDist = client.player.getEyePosition()
+                        .distanceTo(DragSpaces.toGlobal(client.level, draggedItem.position()));
                 dynamicDragDistance = Math.max(MIN_DRAG_DIST, Math.min(MAX_DRAG_DIST, initialDist));
                 displayedDragDistance = dynamicDragDistance;
 
@@ -243,7 +248,10 @@ public class ItemDragHandler {
                     return;
                 }
 
-                double eyeDistSq = client.player.getEyePosition().distanceToSqr(draggedItem.position());
+                // Release check also in global space (raw coords of a
+                // sub-level item would make this always "far").
+                double eyeDistSq = client.player.getEyePosition()
+                        .distanceToSqr(DragSpaces.toGlobal(client.level, draggedItem.position()));
                 if (eyeDistSq > DRAG_RELEASE_DISTANCE * DRAG_RELEASE_DISTANCE) {
                     performRelease(client);
                     wasMousePressed = isMousePressed;
@@ -270,8 +278,13 @@ public class ItemDragHandler {
                 if (displayedDragDistance < 0) displayedDragDistance = dynamicDragDistance;
                 displayedDragDistance += (dynamicDragDistance - displayedDragDistance) * GameplayConfig.physics().getDistanceEaseSpeed();
 
-                Vec3 targetPos = getTargetPosition(client, cfg);
-                Vec3 toTarget = targetPos.subtract(smoothPosition);
+                Vec3 targetPos = dragthings.client.shield.ShieldGuard.blend(client, draggedItem, getTargetPosition(client, cfg));
+                // The drag simulation runs in raw (entity) coordinates.
+                // When the dragged item lives in a sub-level, convert the
+                // target into its raw space; without an adapter this is the
+                // identity and nothing changes.
+                Vec3 targetRaw = DragSpaces.toRaw(client.level, targetPos, draggedItem.position());
+                Vec3 toTarget = targetRaw.subtract(smoothPosition);
                 double distance = toTarget.length();
 
                 float weight = GameplayConfig.getWeightMultiplier(draggedItem.getItem());
@@ -851,6 +864,9 @@ public class ItemDragHandler {
         Vec3 eyePos = client.player.getEyePosition();
         Vec3 lookVec = client.player.getLookAngle();
         double dist = displayedDragDistance > 0 ? displayedDragDistance : GameplayConfig.physics().getDragDistance();
+        if (draggedItem != null) {
+            dist *= dragthings.client.bow.BowAimHandler.throwReachScale(draggedItem.getId());
+        }
         Vec3 rawTarget = eyePos.add(lookVec.scale(dist));
 
         net.minecraft.world.phys.BlockHitResult groundCheck = client.level.clip(
@@ -874,17 +890,23 @@ public class ItemDragHandler {
         Vec3 endPos = eyePos.add(lookVec.scale(GameplayConfig.physics().getPickupRange()));
 
         AABB searchBox = new AABB(eyePos, endPos).inflate(1.0);
-        List<ItemEntity> items = client.level.getEntitiesOfClass(ItemEntity.class, searchBox);
+        List<ItemEntity> items = new ArrayList<>(client.level.getEntitiesOfClass(ItemEntity.class, searchBox));
+        // Sub-level entities live at extreme raw coordinates, so the raw
+        // AABB search cannot see them; ask the space adapters for extras.
+        items.addAll(DragSpaces.extraItems(client.level, eyePos, endPos,
+                GameplayConfig.physics().getPickupRange()));
 
         ItemEntity closest = null;
         double minDistance = Double.MAX_VALUE;
 
         for (ItemEntity item : items) {
             if (item.getItem().is(dragthings.server.DragTags.UNDRAGGABLE_ITEMS)) continue;
-            Vec3 toItem = item.position().subtract(eyePos).normalize();
+            Vec3 globalPos = DragSpaces.toGlobal(client.level, item.position());
+            if (globalPos.distanceTo(eyePos) < 1e-4) continue;
+            Vec3 toItem = globalPos.subtract(eyePos).normalize();
             double dot = lookVec.dot(toItem);
             if (dot > 0.95) {
-                double dist = eyePos.distanceTo(item.position());
+                double dist = eyePos.distanceTo(globalPos);
                 if (dist < minDistance && dist < GameplayConfig.physics().getPickupRange()) {
                     minDistance = dist;
                     closest = item;

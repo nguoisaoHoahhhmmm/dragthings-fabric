@@ -1,6 +1,7 @@
 package dragthings.server;
 
 import dragthings.Dragthings;
+import dragthings.api.DragSpaces;
 import dragthings.config.PhysicsConfig;
 import dragthings.config.GameplayConfig;
 import dragthings.network.DragItemPayload;
@@ -22,7 +23,11 @@ import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -127,8 +132,7 @@ public final class DragItemHandler {
         if (moved < combat().minSwingDistance) return;
 
         Vec3 dir = newPos.subtract(prevPos).normalize();
-        for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class,
-                new AABB(newPos, newPos).inflate(combat().hitRadius))) {
+        for (LivingEntity target : swingTargets(sl, newPos)) {
             // A dragged weapon can hit mobs AND other players. Only the owner
             // is exempt, so you cannot damage yourself with your own swing.
             if (target == player || hitCooldown.containsKey(target.getId())) continue;
@@ -147,6 +151,24 @@ public final class DragItemHandler {
             sl.playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
                     SoundSource.PLAYERS, 0.8f, 1f);
         }
+    }
+
+    /**
+     * Targets near the swung position, in both raw (same sub-level) and
+     * global space, deduped by entity id.
+     */
+    private static List<LivingEntity> swingTargets(ServerLevel sl, Vec3 pos) {
+        List<LivingEntity> targets = new ArrayList<>(sl.getEntitiesOfClass(LivingEntity.class,
+                new AABB(pos, pos).inflate(combat().hitRadius)));
+
+        Vec3 globalPos = DragSpaces.toGlobal(sl, pos);
+        AABB globalBox = new AABB(globalPos, globalPos).inflate(combat().hitRadius);
+        Set<Integer> seen = new HashSet<>();
+        for (LivingEntity target : targets) seen.add(target.getId());
+        for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class, globalBox)) {
+            if (seen.add(target.getId())) targets.add(target);
+        }
+        return targets;
     }
 
     private static void handleRelease(ServerPlayer player, ItemEntity item, DragItemPayload payload) {

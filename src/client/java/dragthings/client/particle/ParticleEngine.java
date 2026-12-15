@@ -1,5 +1,6 @@
 package dragthings.client.particle;
 
+import dragthings.api.DragSpaces;
 import dragthings.registry.ModParticles;
 import dragthings.client.util.StoneColorRegistry;
 import dragthings.client.util.PlankColorRegistry;
@@ -20,6 +21,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 import java.util.HashMap;
@@ -151,13 +153,18 @@ public final class ParticleEngine {
         if (profile == null) return;
         PhaseParticles phaseData = phase == Phase.GRAB ? profile.grab : profile.release;
         if (phaseData == null) return;
-        emitBurst(client, item.getX(), item.getY() + 0.15, item.getZ(), item.getItem(), null, item, phaseData, count);
+        Vec3 globalPos = DragSpaces.toGlobal(client.level,
+                new Vec3(item.getX(), item.getY(), item.getZ()));
+        emitBurst(client, globalPos.x, globalPos.y + 0.15, globalPos.z,
+                item.getItem(), null, item, phaseData, count);
     }
 
     public static void tickItemDrag(Minecraft client, ItemEntity item, double speed) {
         ParticleProfile profile = ParticleProfileManager.INSTANCE.findItemProfile(item.getItem());
         if (profile == null || profile.drag == null) return;
-        tick(client, item.getId(), item.getX(), item.getY() + 0.15, item.getZ(),
+        Vec3 globalPos = DragSpaces.toGlobal(client.level,
+                new Vec3(item.getX(), item.getY(), item.getZ()));
+        tick(client, item.getId(), globalPos.x, globalPos.y + 0.15, globalPos.z,
                 item.getItem(), null, item, profile.drag, speed);
     }
 
@@ -168,13 +175,17 @@ public final class ParticleEngine {
         if (profile == null) return;
         PhaseParticles phaseData = phase == Phase.GRAB ? profile.grab : profile.release;
         if (phaseData == null) return;
-        emitBurst(client, mob.getX(), mob.getY() + mob.getBbHeight() * 0.5, mob.getZ(), null, mob, mob, phaseData, count);
+        Vec3 globalPos = DragSpaces.toGlobal(client.level,
+                new Vec3(mob.getX(), mob.getY(), mob.getZ()));
+        emitBurst(client, globalPos.x, globalPos.y + mob.getBbHeight() * 0.5, globalPos.z, null, mob, mob, phaseData, count);
     }
 
     public static void tickMobDrag(Minecraft client, LivingEntity mob, double speed) {
         ParticleProfile profile = ParticleProfileManager.INSTANCE.findEntityProfile(mob);
         if (profile == null || profile.drag == null) return;
-        tick(client, mob.getId(), mob.getX(), mob.getY() + mob.getBbHeight() * 0.5, mob.getZ(),
+        Vec3 globalPos = DragSpaces.toGlobal(client.level,
+                new Vec3(mob.getX(), mob.getY(), mob.getZ()));
+        tick(client, mob.getId(), globalPos.x, globalPos.y + mob.getBbHeight() * 0.5, globalPos.z,
                 null, mob, mob, profile.drag, speed);
     }
 

@@ -105,7 +105,10 @@ public final class ItemTrailRenderer {
 
     private static void pushEntry(TrailEntry entry, Entity item) {
         entry.entityId = item.getId();
-        Vec3 pos = item.position();
+        // Trail points are rendered in world space, so record the entity's
+        // position converted to global (raw coords of a sub-level entity
+        // would draw the trail at the wrong place).
+        Vec3 pos = dragthings.api.DragSpaces.toGlobal(item.level(), item.position());
 
         DragThingsConfig.TrailConfig cfg = DragThingsConfig.get().trail;
         int   maxPoints = Math.min(cfg.trailLength, MAX_POINTS_CAP);

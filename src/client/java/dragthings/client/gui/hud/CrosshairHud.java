@@ -69,6 +69,7 @@ public final class CrosshairHud {
         if (!mc.options.getCameraType().isFirstPerson()) return State.NONE;
         if (!DragThingsConfig.get().crosshair.enabled) return State.NONE;
 
+        if (dragthings.client.bow.BowAimHandler.isAiming()) return State.NONE;
         if (ItemDragHandler.isDragging() || MobDragHandler.isDragging()) return State.DRAGGING;
         if (ItemDragHandler.getHoveredItem() != null) return State.HOVERING;
 
@@ -84,6 +85,7 @@ public final class CrosshairHud {
 
     /** Read by CrosshairHideMixin: true while the vanilla crosshair should not be drawn. */
     public static boolean shouldHideVanillaCrosshair() {
+        if (dragthings.client.bow.BowAimHandler.isAiming()) return true;
         return DragThingsConfig.get().crosshair.hideVanilla && currentState() != State.NONE;
     }
 

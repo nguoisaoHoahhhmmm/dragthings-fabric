@@ -1,5 +1,8 @@
 package dragthings;
 
+import dragthings.bow.BowHandler;
+import dragthings.bow.ModEntities;
+import dragthings.shield.ShieldHandler;
 import dragthings.config.GameplayConfig;
 import dragthings.ritual.*;
 import dragthings.ritual.trade.TradeEvents;
@@ -47,6 +50,7 @@ public class Dragthings implements ModInitializer {
     public void onInitialize() {
         LOGGER.info("DragThings v0.6.1 initialized!");
 
+        ModEntities.register();
         ModPayloads.register();
         DragItemHandler.register();
         MobDragServer.register();
@@ -59,5 +63,7 @@ public class Dragthings implements ModInitializer {
         GameplayConfig.load();
         BundleRitual.registerReceiver();
         TradeEvents.register();
+        BowHandler.register();
+        ShieldHandler.register();
     }
 }

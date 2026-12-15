@@ -38,6 +38,11 @@ public class EatDrinkHandler {
 
     private static KeyMapping eatKey;
 
+    /** The shared "R" key. BowAimHandler reuses it, because two bindings on one key block each other. */
+    public static KeyMapping key() {
+        return eatKey;
+    }
+
     private static ItemEntity hoveredFood = null;
     private static int holdTicks = 0;
     private static int requiredTicks = 0;

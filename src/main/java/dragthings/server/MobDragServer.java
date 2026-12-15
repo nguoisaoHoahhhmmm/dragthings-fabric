@@ -46,6 +46,9 @@ public final class MobDragServer {
                                     player, payload.entityId(), DragSession.Kind.MOB, level, mob);
                             if (session == null) return;
 
+                            // Addon rituals can observe mob drags too.
+                            DragRitualSupport.startAddons(session, mob, player.isShiftKeyDown());
+
                             // Remember the ORIGINAL flag once, so release
                             // restores it instead of forcing false.
                             if (GameplayConfig.mobDrag().invulnerableWhileDragged) mob.setInvulnerable(true);
@@ -73,6 +76,7 @@ public final class MobDragServer {
                     // Release: only the owner may change this mob.
                     if (session == null) return;
                     DragSessionRegistry.release(payload.entityId());
+                    DragRitualSupport.release(session);
                     mob.setDeltaMovement(DragValidation.clampThrow(
                             new Vec3(payload.vx(), payload.vy(), payload.vz())));
                     mob.fallDistance = 0;

@@ -28,6 +28,22 @@ public final class DragSessionRegistry {
 
     public static DragSession get(int entityId) { return BY_ENTITY.get(entityId); }
 
+    /** Read-only snapshot of every active drag, safe to iterate while sessions end. */
+    public static List<DragSession> activeSessions() {
+        return List.copyOf(BY_ENTITY.values());
+    }
+
+    /** True when this player currently has a drag session running one of the given rituals. */
+    public static boolean hasRitual(UUID player, String ritual) {
+        Set<Integer> ids = BY_PLAYER.get(player);
+        if (ids == null || ids.isEmpty()) return false;
+        for (int id : ids) {
+            DragSession session = BY_ENTITY.get(id);
+            if (session != null && session.hasRitual(ritual)) return true;
+        }
+        return false;
+    }
+
     /** Returns the session only when this player is its owner. */
     public static DragSession getOwned(int entityId, ServerPlayer player) {
         DragSession session = BY_ENTITY.get(entityId);

@@ -1,5 +1,7 @@
 package dragthings.server;
 
+import dragthings.bow.BowHandler;
+import dragthings.bow.FishingRodHandler;
 import dragthings.ritual.*;
 import dragthings.tool.DragToolHandler;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -16,6 +18,9 @@ public final class ServerTickHandler {
             // Drop stale drag sessions (dead entity / disconnected player).
             DragSessionRegistry.tick(DragRitualSupport::release);
 
+            // Addon rituals attached to live drags.
+            DragRitualSupport.tick();
+
             // Mining idle decay
             DragToolHandler.tickMiningDecay();
 
@@ -31,6 +36,8 @@ public final class ServerTickHandler {
             BundleRitual.tick();
             VillagerTradeRitual.tick(server);
             DyeBlockRitual.tick();
+            BowHandler.tick();
+            FishingRodHandler.tick();
         });
     }
 }

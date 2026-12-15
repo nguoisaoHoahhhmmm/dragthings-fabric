@@ -1,6 +1,12 @@
 package dragthings.server;
 
 import dragthings.ContainerUtil;
+import dragthings.Dragthings;
+import dragthings.api.DragContext;
+import dragthings.api.DragRitual;
+import dragthings.api.DragRitualRegistry;
+import dragthings.bow.BowHandler;
+import dragthings.bow.FishingRodHandler;
 import dragthings.ritual.AnvilRitual;
 import dragthings.ritual.BundleRitual;
 import dragthings.ritual.ChestLootRitual;
@@ -14,7 +20,9 @@ import dragthings.ritual.GrindstoneRitual;
 import dragthings.ritual.SmithingRitual;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
@@ -79,6 +87,33 @@ public final class DragRitualSupport {
             DyeBlockRitual.onStartDrag(id, level, player);
             session.addRitual("dyeBlock");
         }
+        if (BowHandler.accepts(item.getItem())) {
+            BowHandler.onStartDrag(session, item);
+            session.addRitual("bow");
+        }
+        if (FishingRodHandler.accepts(item.getItem())) {
+            FishingRodHandler.onStartDrag(session, item);
+            session.addRitual("fishing");
+        }
+        startAddons(session, item, sneaking);
+    }
+
+    /** Ticks addon rituals. Built-in rituals keep their own tick methods. */
+    public static void tick() {
+        if (DragRitualRegistry.isEmpty()) return;
+        for (DragSession session : DragSessionRegistry.activeSessions()) {
+            if (session.rituals().isEmpty()) continue;
+            DragContext context = context(session);
+            for (String id : new java.util.ArrayList<>(session.rituals())) {
+                DragRitual ritual = DragRitualRegistry.find(id);
+                if (ritual == null) continue; // built-in ritual
+                try {
+                    ritual.onTick(context);
+                } catch (RuntimeException e) {
+                    Dragthings.LOGGER.error("DragThings ritual {} failed while ticking", id, e);
+                }
+            }
+        }
     }
 
     /** Stops only the rituals this session started. Safe to call more than once. */
@@ -100,7 +135,50 @@ public final class DragRitualSupport {
         if (session.hasRitual("enderChest")) EnderChestRitual.onRelease(id);
         if (session.hasRitual("fluidFill")) FluidFillRitual.onRelease(id);
         if (session.hasRitual("dyeBlock")) DyeBlockRitual.onRelease(id);
+        if (session.hasRitual("bow")) BowHandler.onRelease(session);
+        if (session.hasRitual("fishing")) FishingRodHandler.onRelease(session);
+        releaseAddonRituals(session);
 
         session.clearRituals();
+    }
+
+    private static DragContext context(DragSession session) {
+        Entity entity = session.level().getEntity(session.entityId());
+        ItemStack stack = entity instanceof ItemEntity item ? item.getItem() : ItemStack.EMPTY;
+        boolean sneaking = session.player() != null && session.player().isShiftKeyDown();
+        return new DragContext(session, entity, stack, sneaking);
+    }
+
+    /**
+     * Starts addon rituals for any drag (item or mob). Item drags call this
+     * from {@link #register}; mob drags call it after the session is created.
+     */
+    public static void startAddons(DragSession session, Entity dragged, boolean sneaking) {
+        if (DragRitualRegistry.isEmpty()) return;
+        ItemStack stack = dragged instanceof ItemEntity item ? item.getItem() : ItemStack.EMPTY;
+        DragContext context = new DragContext(session, dragged, stack, sneaking);
+        for (DragRitual ritual : DragRitualRegistry.all()) {
+            try {
+                if (!ritual.accepts(context)) continue;
+                ritual.onStart(context);
+                session.addRitual(ritual.id().toString());
+            } catch (RuntimeException e) {
+                Dragthings.LOGGER.error("DragThings ritual {} failed to start", ritual.id(), e);
+            }
+        }
+    }
+
+    private static void releaseAddonRituals(DragSession session) {
+        if (DragRitualRegistry.isEmpty()) return;
+        DragContext context = context(session);
+        for (String id : new java.util.ArrayList<>(session.rituals())) {
+            DragRitual ritual = DragRitualRegistry.find(id);
+            if (ritual == null) continue; // built-in ritual
+            try {
+                ritual.onRelease(context);
+            } catch (RuntimeException e) {
+                Dragthings.LOGGER.error("DragThings ritual {} failed to release", id, e);
+            }
+        }
     }
 }

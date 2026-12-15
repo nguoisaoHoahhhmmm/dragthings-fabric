@@ -21,7 +21,12 @@
 		"ItemInHandRendererMixin",
 		"CrosshairHideMixin",
 		"MerchantMenuMixin",
-		"ItemEntityOrientationMixin"
+		"BowAimMouseMixin",
+		"BowAimInputMixin",
+		"BowAimRollMixin",
+		"ItemEntityOrientationMixin",
+		"FishingHookLineMixin",
+		"FishingHookReelMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

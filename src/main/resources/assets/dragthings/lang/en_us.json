@@ -168,6 +168,20 @@
 
   "key.dragthings.equip_armor": "Equip Armor",
   "text.autoconfig.dragthings.option.crosshair.style": "Crosshair Style",
-  "text.autoconfig.dragthings.option.crosshair.style.@Tooltip": "Crosshair Style"
-
+  "text.autoconfig.dragthings.option.crosshair.style.@Tooltip": "Crosshair Style",
+  "key.dragthings.eat_drink": "Eat / Drink / Draw Bow",
+  "dragthings.bow.hint.nock": "Bring an arrow close to the bow to nock it",
+  "dragthings.bow.hint.draw": "Hold %s to draw the bow",
+  "dragthings.bow.hint.aim": "Move the cursor to aim  |  Left click: shoot  |  Release %s: relax",
+  "dragthings.bow.hint.overdrawn": "The arrow slipped out. Nock it again",
+  "dragthings.bow.hint.nock_crossbow": "Bring an arrow or firework rocket close to the crossbow",
+  "dragthings.bow.hint.load": "Hold %s to load the crossbow",
+  "dragthings.bow.hint.windup": "Hold %s to wind up the trident",
+  "dragthings.bow.hint.throw": "Hold %s to throw the item",
+  "dragthings.bow.hint.loading": "Loading...",
+  "dragthings.bow.hint.loaded": "Loaded. Hold %s to aim",
+  "dragthings.bow.hint.fishing_cast": "Hold %s to wind up, left click to cast the bobber",
+  "dragthings.bow.hint.fishing_reel": "Release, then hold %s again to reel the bobber in",
+  "dragthings.bow.hint.fishing_reeling": "Reeling in...  |  Release %s to stop",
+  "dragthings.bow.hint.fishing_aim": "Move the cursor to aim  |  Left click: cast  |  Release %s: cancel"
 }

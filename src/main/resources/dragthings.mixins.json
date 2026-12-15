@@ -4,7 +4,8 @@
 	"package": "dragthings.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
-		"MerchantMenuMixin"
+		"MerchantMenuMixin",
+		"FishingHookKeepMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

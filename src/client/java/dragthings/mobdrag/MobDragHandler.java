@@ -1,5 +1,6 @@
 package dragthings.mobdrag;
 
+import dragthings.api.DragSpaces;
 import dragthings.client.arm.DragArmRenderer;
 import dragthings.config.GameplayConfig;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -25,6 +26,7 @@ import dragthings.client.ItemDragHandler;
 import dragthings.network.MobDragPayload;
 import dragthings.client.ItemTrailRenderer;
 import dragthings.client.particle.ParticleEngine;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -153,7 +155,8 @@ public class MobDragHandler {
             hoveredMob   = null;
 
             smoothPosition = draggedMob.position();
-            double initialDist = client.player.getEyePosition().distanceTo(draggedMob.position());
+            double initialDist = client.player.getEyePosition()
+                    .distanceTo(DragSpaces.toGlobal(client.level, draggedMob.position()));
             dynamicHoldDistance   = Math.max(MIN_HOLD_DIST, Math.min(GameplayConfig.mobDrag().getPickupRange(), initialDist));
             displayedHoldDistance = dynamicHoldDistance;
             ticksSinceLastSync = 0;
@@ -189,7 +192,10 @@ public class MobDragHandler {
                 Vec3 releaseVel = Vec3.ZERO;
                 if (!mousePressed && draggedMob.isAlive()) {
                     Vec3 lookVec = client.player.getLookAngle();
-                    releaseVel = lookVec.scale(0.35); // gentle forward toss, not a full throw
+                    // The mob's velocity stays in raw space: convert the
+                    // global toss direction back to the mob's raw frame.
+                    releaseVel = DragSpaces.toRawVector(client.level,
+                            lookVec.scale(0.35), draggedMob.position());
                 }
                 release(client, releaseVel);
             } else {
@@ -198,8 +204,12 @@ public class MobDragHandler {
                 Vec3 eyePos  = client.player.getEyePosition();
                 Vec3 lookVec = client.player.getLookAngle();
                 Vec3 targetPos = eyePos.add(lookVec.scale(displayedHoldDistance));
-
-                smoothPosition = smoothPosition.add(targetPos.subtract(smoothPosition).scale(FOLLOW_LERP));
+                // The drag simulation runs in raw (entity) coordinates.
+                // When the dragged mob lives in a sub-level, convert the
+                // target into its raw space; without an adapter this is the
+                // identity and nothing changes.
+                Vec3 targetRaw = DragSpaces.toRaw(client.level, targetPos, draggedMob.position());
+                smoothPosition = smoothPosition.add(targetRaw.subtract(smoothPosition).scale(FOLLOW_LERP));
                 Vec3 resolved = ItemDragHandler.resolveBlockCollision(client, draggedMob.position(), smoothPosition);
                 smoothPosition = resolved;
 
@@ -307,7 +317,10 @@ public class MobDragHandler {
         Vec3 endPos  = eyePos.add(lookVec.scale(range));
 
         AABB searchBox = new AABB(eyePos, endPos).inflate(1.5);
-        List<LivingEntity> candidates = client.level.getEntitiesOfClass(LivingEntity.class, searchBox);
+        List<LivingEntity> candidates = new ArrayList<>(client.level.getEntitiesOfClass(LivingEntity.class, searchBox));
+        // Sub-level entities live at extreme raw coordinates, so the raw
+        // AABB search cannot see them; ask the space adapters for extras.
+        candidates.addAll(DragSpaces.extraMobs(client.level, eyePos, endPos, range));
 
         LivingEntity closest = null;
         double minDistance = Double.MAX_VALUE;
@@ -318,7 +331,9 @@ public class MobDragHandler {
             if (!candidate.isAlive()) continue;
             if (!isAllowed(candidate)) continue;
 
-            Vec3 toCandidate = candidate.position().subtract(eyePos);
+            Vec3 globalPos = DragSpaces.toGlobal(client.level, candidate.position());
+            if (globalPos.distanceTo(eyePos) < 1e-4) continue;
+            Vec3 toCandidate = globalPos.subtract(eyePos);
             double dist = toCandidate.length();
             if (dist > range || dist < 1e-4) continue;
 

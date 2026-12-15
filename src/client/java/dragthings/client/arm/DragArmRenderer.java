@@ -1,5 +1,6 @@
 package dragthings.client.arm;
 
+import dragthings.client.bow.BowPose;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dragthings.client.DragThingsConfig;
@@ -101,6 +102,12 @@ public final class DragArmRenderer {
     private static final double MOB_SEP_FRACTION = 0.40;
     private static final double MOB_SEP_MIN = 0.12;
     private static final double MOB_SEP_MAX = 0.45;
+    /**
+     * Lateral half-separation for a two-handed grab on a bare world point
+     * (a sub-level surface). Small, so the hands look like they hold the same
+     * structure instead of two distant blocks.
+     */
+    private static final double POINT_HAND_SEP = 0.22;
     /** Per-hand smoothing rates (1/s). Different, so the hands move independently. */
     private static final float HAND_RATE_RIGHT = 26f;
     private static final float HAND_RATE_LEFT = 20f;
@@ -136,6 +143,8 @@ public final class DragArmRenderer {
 
     private static final class Anim {
         int targetId = -1;
+        /** Local-only world point target (e.g. a dragged Sable sub-level). */
+        Vec3 point;
         boolean grabbing;
         boolean twoHanded;
         float extend;           // 0 = arms at rest, 1 = fully reaching
@@ -147,6 +156,8 @@ public final class DragArmRenderer {
     /** player entity id -> animation state. */
     private static final Map<Integer, Anim> ANIMS = new HashMap<>();
     private static long lastNanos = 0L;
+    /** Remembered style of the local point grab, for {@link #setLocalGrabPoint}. */
+    private static boolean pointTwoHanded = false;
 
     public static void init() {
         ClientPlayNetworking.registerGlobalReceiver(ArmStatePayload.TYPE, (payload, context) ->
@@ -180,12 +191,66 @@ public final class DragArmRenderer {
         }
     }
 
+    /**
+     * Start reaching for a bare world point instead of an entity. Used by
+     * addons that drag something without an entity behind it (Sable
+     * sub-levels). This animation is local-only: other players do not see it.
+     */
+    public static void onLocalGrabPoint(Vec3 point) {
+        onLocalGrabPoint(point, false);
+    }
+
+    /**
+     * Same as {@link #onLocalGrabPoint(Vec3)}, but optionally reaches with both
+     * hands. Used when the grabbed object is large (a whole sub-level); the
+     * hands are split sideways by {@link #POINT_HAND_SEP} so the arms do not
+     * overlap.
+     */
+    public static void onLocalGrabPoint(Vec3 point, boolean twoHanded) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        Anim a = ANIMS.computeIfAbsent(mc.player.getId(), k -> new Anim());
+        a.targetId = -1;
+        a.point = point;
+        a.grabbing = true;
+        a.twoHanded = twoHanded;
+        a.missing = 0;
+        a.right.reset();
+        a.left.reset();
+        pointTwoHanded = twoHanded;
+    }
+
+    /** Move the local world-point target (called every tick while dragging). */
+    public static void setLocalGrabPoint(Vec3 point) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        Anim a = ANIMS.get(mc.player.getId());
+        if (a == null) {
+            onLocalGrabPoint(point, pointTwoHanded);
+            return;
+        }
+        a.point = point;
+        a.grabbing = true;
+    }
+
+    public static void onLocalReleasePoint() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        Anim a = ANIMS.get(mc.player.getId());
+        if (a != null) {
+            a.grabbing = false;
+            a.point = null;
+        }
+    }
+
     private static boolean isTwoHanded(Entity target) {
-        return !(target instanceof ItemEntity);
+        // A drawn bow needs both hands: one on the grip, one on the string.
+        return !(target instanceof ItemEntity) || BowPose.isDrawing(target.getId());
     }
 
     private static void apply(int playerId, int targetId) {
         Anim a = ANIMS.computeIfAbsent(playerId, k -> new Anim());
+        a.point = null;
         if (targetId >= 0) {
             a.targetId = targetId;
             a.grabbing = true;
@@ -258,7 +323,10 @@ public final class DragArmRenderer {
             }
 
             Entity target = null;
-            if (a.grabbing) {
+            if (a.point != null) {
+                // Bare world-point target: nothing to resolve, keep grabbing.
+                a.missing = 0;
+            } else if (a.grabbing) {
                 Entity found = level.getEntity(a.targetId);
                 if (found != null && found.isAlive() && !found.isRemoved()) {
                     target = found;
@@ -272,7 +340,26 @@ public final class DragArmRenderer {
 
             a.extend = Mth.clamp(a.extend + (a.grabbing ? dt : -dt) / EXTEND_SECONDS, 0f, 1f);
 
-            if (target != null) updateAnchors(a, player, target, pt, dt);
+            if (target != null) {
+                updateAnchors(a, player, target, pt, dt, level);
+            } else if (a.point != null) {
+                // Bare world point. A large object (sub-level) is held with
+                // both hands: split them along the view's lateral axis, the
+                // same way the mob two-hand grab separates the hands.
+                Vec3 rightPoint = a.point;
+                if (a.twoHanded) {
+                    float yaw = player.getViewYRot(pt) * Mth.DEG_TO_RAD;
+                    Vec3 lateral = new Vec3(Math.cos(yaw), 0.0, Math.sin(yaw))
+                            .scale(POINT_HAND_SEP);
+                    rightPoint = a.point.subtract(lateral);
+                    followAnchor(a.left, a.point.add(lateral), false, HAND_RATE_LEFT, dt);
+                }
+                // Smooth instead of snapping: the point is only refreshed once
+                // per tick, so a direct set would make the arm step at 20 TPS.
+                // Lerping per frame here gives the same lag/feel as item/mob
+                // drags in the base mod.
+                followAnchor(a.right, rightPoint, false, HAND_RATE_RIGHT, dt);
+            }
 
             if (!a.grabbing && a.extend <= 0f) {
                 it.remove();
@@ -289,25 +376,32 @@ public final class DragArmRenderer {
     }
 
     /** Computes where each hand should be, with per-hand smoothing. */
-    private static void updateAnchors(Anim a, AbstractClientPlayer player, Entity target, float pt, float dt) {
+    private static void updateAnchors(Anim a, AbstractClientPlayer player, Entity target, float pt, float dt, ClientLevel level) {
         double tx = Mth.lerp(pt, target.xo, target.getX());
         double ty = Mth.lerp(pt, target.yo, target.getY());
         double tz = Mth.lerp(pt, target.zo, target.getZ());
+
+        // The arm is drawn in world space, so anchor hands at the target's
+        // global position; raw coords of a sub-level entity would
+        // misplace the hands. Without an adapter this is the identity.
+        Vec3 targetGlobal = dragthings.api.DragSpaces.toGlobal(level, new Vec3(tx, ty, tz));
 
         Vec3 rightT;
         Vec3 leftT;
         boolean direct;
 
         if (target instanceof ItemEntity) {
-            rightT = new Vec3(tx, ty + ITEM_GRAB_Y, tz);
-            leftT = rightT;
+            Vec3 center = new Vec3(targetGlobal.x(), targetGlobal.y() + ITEM_GRAB_Y, targetGlobal.z());
+            BowPose.Hands bow = BowPose.hands(target.getId(), center);
+            rightT = bow != null ? bow.nock() : center;   // the string hand
+            leftT = bow != null ? bow.grip() : center;    // the bow hand
             direct = true;
         } else {
             float scale = mobScale(target);
             double h = target.getBbHeight() * scale;
             double w = target.getBbWidth() * scale;
             double sep = Mth.clamp(w * MOB_SEP_FRACTION, MOB_SEP_MIN, MOB_SEP_MAX);
-            Vec3 center = new Vec3(tx, ty + h * MOB_GRAB_HEIGHT, tz);
+            Vec3 center = new Vec3(targetGlobal.x(), targetGlobal.y() + h * MOB_GRAB_HEIGHT, targetGlobal.z());
 
             // Lateral axis from the dragger's view direction, not the mob's
             // orientation, so the hands stay on their own sides and never cross.

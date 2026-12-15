@@ -20,6 +20,8 @@ public final class RitualConfig {
     public FluidFill fluidFill = new FluidFill();
     public VillagerTrade villagerTrade = new VillagerTrade();
     public DyeBlock dyeBlock = new DyeBlock();
+    public Bow bow = new Bow();
+    public Fishing fishing = new Fishing();
 
     /** Enchanting table: pays the player's XP LEVELS, 1 lapis, enchants an unenchanted item. */
     public static final class Enchant {
@@ -110,6 +112,46 @@ public final class RitualConfig {
         public String heldItem = "paper";
         public boolean keepAfterTrade = true;
     }
+    /** Drag a bow or crossbow, bring an arrow close to nock it, hold R to draw or load, left-click to shoot. */
+    public static final class Bow {
+        public boolean enabled = true;
+        /** How close (blocks) an arrow on the ground must be to the bow to be nocked. */
+        public double nockRadius = 0.9;        // 0.3-3
+        /** How often (ticks) the bow looks for an arrow to nock. */
+        public int nockCheckTicks = 2;         // 1-20
+        /** Holding the string longer than this (20 ticks = 1 s) pushes the arrow out. */
+        public int overdrawTicks = 100;        // 25-600
+        /** Crossbow: how long (ticks) the load key must be held to load it. Vanilla is 25. */
+        public int crossbowLoadTicks = 25;     // 5-100
+        /** Shots weaker than this (0-1, vanilla uses 0.1) are ignored. */
+        public double minPower = 0.1;          // 0-1
+        public double velocityMultiplier = 1.0; // 0.2-2
+        public double inaccuracy = 1.0;        // 0-5 (vanilla bow uses 1)
+        /** Widest angle (degrees) between the player's view and the shot. */
+        public double maxAimAngle = 85;        // 20-170
+        public int fireCooldownTicks = 4;      // 0-40
+        /** true: every shot costs the bow 1 durability, like in vanilla. */
+        public boolean damageBow = true;
+    }
+    /** Drag a fishing rod, hold R to wind up and left-click to cast; hold R to reel the bobber back in. */
+    public static final class Fishing {
+        public boolean enabled = true;
+        /** Ticks the key must be held before a cast counts (20 ticks = 1 s). */
+        public int windupTicks = 4;          // 0-40
+        /** Speed of the cast (vanilla is about 0.6). */
+        public double castSpeed = 0.9;       // 0.2-2
+        public double inaccuracy = 1.0;      // 0-5
+        /** The bobber is removed when it gets this far (blocks) from the player. */
+        public double maxDistance = 40.0;    // 4-128
+        public int cooldownTicks = 6;        // 0-40
+        /** How fast the line comes back in while the key is held (blocks/tick, vanilla is instant). */
+        public double reelSpeed = 0.35;      // 0.05-1
+        /** Extra pull (blocks/tick of velocity) added to whatever is on the hook when reeling. */
+        public double reelStrength = 0.2;    // 0-0.6
+        /** true: every successful reel costs the rod 1 durability or more, like in vanilla. */
+        public boolean damageRod = true;
+    }
+
     void sanitize() {
         if (enchant == null) enchant = new Enchant();
         if (smithing == null) smithing = new Smithing();
@@ -123,6 +165,8 @@ public final class RitualConfig {
         if (fluidFill == null) fluidFill = new FluidFill();
         if (villagerTrade == null) villagerTrade = new VillagerTrade();
         if (dyeBlock == null) dyeBlock = new DyeBlock();
+        if (bow == null) bow = new Bow();
+        if (fishing == null) fishing = new Fishing();
 
 
         enchant.radius = ConfigFiles.clamp(enchant.radius, 0.5, 5);
@@ -152,6 +196,22 @@ public final class RitualConfig {
         fluidFill.cooldownTicks = ConfigFiles.clamp(fluidFill.cooldownTicks, 2, 100);
         dyeBlock.cooldownTicks = ConfigFiles.clamp(dyeBlock.cooldownTicks, 2, 100);
         dyeBlock.touchDistance = ConfigFiles.clamp(dyeBlock.touchDistance, 0, 1);
+        bow.nockRadius = ConfigFiles.clamp(bow.nockRadius, 0.3, 3);
+        bow.nockCheckTicks = ConfigFiles.clamp(bow.nockCheckTicks, 1, 20);
+        bow.overdrawTicks = ConfigFiles.clamp(bow.overdrawTicks, 25, 600);
+        bow.crossbowLoadTicks = ConfigFiles.clamp(bow.crossbowLoadTicks, 5, 100);
+        bow.minPower = ConfigFiles.clamp(bow.minPower, 0, 1);
+        bow.velocityMultiplier = ConfigFiles.clamp(bow.velocityMultiplier, 0.2, 2);
+        bow.inaccuracy = ConfigFiles.clamp(bow.inaccuracy, 0, 5);
+        bow.maxAimAngle = ConfigFiles.clamp(bow.maxAimAngle, 20, 170);
+        bow.fireCooldownTicks = ConfigFiles.clamp(bow.fireCooldownTicks, 0, 40);
+        fishing.windupTicks = ConfigFiles.clamp(fishing.windupTicks, 0, 40);
+        fishing.castSpeed = ConfigFiles.clamp(fishing.castSpeed, 0.2, 2);
+        fishing.inaccuracy = ConfigFiles.clamp(fishing.inaccuracy, 0, 5);
+        fishing.maxDistance = ConfigFiles.clamp(fishing.maxDistance, 4, 128);
+        fishing.cooldownTicks = ConfigFiles.clamp(fishing.cooldownTicks, 0, 40);
+        fishing.reelSpeed = ConfigFiles.clamp(fishing.reelSpeed, 0.05, 1.0);
+        fishing.reelStrength = ConfigFiles.clamp(fishing.reelStrength, 0, 0.6);
         villagerTrade.radius = ConfigFiles.clamp(villagerTrade.radius, 0.5, 5);
         villagerTrade.memoryTicks = ConfigFiles.clamp(villagerTrade.memoryTicks, 200, 24000);
         if (villagerTrade.heldItem == null) villagerTrade.heldItem = "paper";

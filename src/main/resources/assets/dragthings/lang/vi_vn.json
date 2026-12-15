@@ -167,6 +167,20 @@
 
   "key.dragthings.equip_armor": "Mặc Giáp",
   "text.autoconfig.dragthings.option.crosshair.style": "Crosshair Style",
-  "text.autoconfig.dragthings.option.crosshair.style.@Tooltip": "Crosshair Style"
-
+  "text.autoconfig.dragthings.option.crosshair.style.@Tooltip": "Crosshair Style",
+  "key.dragthings.eat_drink": "Ăn / Uống / Kéo cung",
+  "dragthings.bow.hint.nock": "Đưa mũi tên lại gần cung để lắp tên",
+  "dragthings.bow.hint.draw": "Giữ %s để kéo cung",
+  "dragthings.bow.hint.aim": "Di chuột để ngắm  |  Chuột trái: bắn  |  Nhả %s: thả dây",
+  "dragthings.bow.hint.overdrawn": "Mũi tên đã trượt ra. Hãy lắp lại",
+  "dragthings.bow.hint.nock_crossbow": "Đưa mũi tên hoặc pháo hoa lại gần nỏ",
+  "dragthings.bow.hint.load": "Giữ %s để lên nỏ",
+  "dragthings.bow.hint.windup": "Giữ %s để lấy đà ném đinh ba",
+  "dragthings.bow.hint.throw": "Giữ %s để ném vật phẩm",
+  "dragthings.bow.hint.loading": "Đang lên nỏ...",
+  "dragthings.bow.hint.loaded": "Đã lên nỏ. Giữ %s để ngắm",
+  "dragthings.bow.hint.fishing_cast": "Giữ %s để lấy đà, chuột trái để quăng phao",
+  "dragthings.bow.hint.fishing_reel": "Nhả ra rồi giữ %s lại để kéo phao vào",
+  "dragthings.bow.hint.fishing_reeling": "Đang kéo phao vào...  |  Nhả %s để dừng",
+  "dragthings.bow.hint.fishing_aim": "Di chuột để ngắm  |  Chuột trái: quăng phao  |  Nhả %s: huỷ"
 }
